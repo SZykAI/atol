@@ -21,6 +21,7 @@
 #   toggle | next | prev       pauza/play, następny, poprzedni
 #   media 0 | media 1          wyłącz / włącz odczyt multimediów (moduł wyłączony w ustawieniach)
 #   poziom 0 | poziom 1        wyłącz (domyślnie) / włącz wysyłanie poziomu dźwięku
+#   glosnosc <0-100>           ustaw głośność systemową (powyżej zera zdejmuje wyciszenie)
 # Gdy stdin się zamknie (aplikacja się zakończyła), skrypt kończy działanie.
 #
 # UWAGA: plik musi być zapisany w UTF-8 z BOM (inaczej PowerShell 5.1 psuje polskie znaki).
@@ -212,6 +213,15 @@ public static class WyspaSystem {
         return (int)Math.Round(f * 100) + (m != 0 ? 1000 : 0);
     }
 
+    // Ustawia głośność 0..100 (suwak na ekranie muzyki). Powyżej zera zdejmuje też wyciszenie.
+    public static void UstawGlosnosc(int poziom) {
+        if (glosnosc == null) PobierzUrzadzenie();
+        if (glosnosc == null) return;
+        float f = Math.Max(0, Math.Min(100, poziom)) / 100f;
+        if (glosnosc.SetMasterVolumeLevelScalar(f, IntPtr.Zero) != 0) { glosnosc = null; return; }
+        if (poziom > 0) glosnosc.SetMute(0, IntPtr.Zero);
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     struct SYSTEM_POWER_STATUS { public byte ACLineStatus, BatteryFlag, BatteryLifePercent, SystemStatusFlag; public int BatteryLifeTime, BatteryFullLifeTime; }
     [DllImport("kernel32.dll")] static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS s);
@@ -380,6 +390,10 @@ function WykonajKomende($komenda) {
             $script:poziomWlaczony = ($Matches[1] -eq '1')
             return
         }
+        '^glosnosc (\d{1,3})$' {
+            if ($script:systemDostepny) { [WyspaSystem]::UstawGlosnosc([int]$Matches[1]) }
+            return
+        }
         '^media ([01])$' {
             $script:mediaWlaczone = ($Matches[1] -eq '1')
             if (-not $script:mediaWlaczone) { $script:ostatniKlucz = '' }   # po włączeniu wyślij okładkę od nowa
@@ -425,8 +439,8 @@ while ($true) {
         if ($null -eq $linia) { break }          # stdin zamknięty → aplikacja zakończyła działanie
         $czytaj = $wejscie.ReadLineAsync()
         try { WykonajKomende $linia.Trim() } catch { }
-        # szybko pokaż skutek komendy (włączanie poziomu dźwięku niczego w multimediach nie zmienia)
-        if ($linia -notmatch '^poziom ') { $nastepnyMedia = $zegar.ElapsedMilliseconds + 150 }
+        # szybko pokaż skutek komendy (poziom dźwięku i głośność niczego w multimediach nie zmieniają)
+        if ($linia -notmatch '^(poziom|glosnosc) ') { $nastepnyMedia = $zegar.ElapsedMilliseconds + 150 }
     }
 
     $teraz = $zegar.ElapsedMilliseconds

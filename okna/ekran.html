@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <title>Atol — ekran muzyki</title>
+  <link rel="stylesheet" href="ekran.css">
+</head>
+<body class="cisza">
+  <!-- cały ekran; clip-path (ekran.js) sprawia, że wyrasta z miejsca wyspy i do niego wraca -->
+  <main id="ekran">
+    <div id="tlo" aria-hidden="true"></div>
+
+    <header class="gora">
+      <div id="data" data-a></div>
+      <div id="zegar" data-a></div>
+    </header>
+
+    <button type="button" class="zamknij" id="zamknij" aria-label="Zamknij ekran muzyki" title="Zamknij (Esc)" data-ikona="x" data-a></button>
+
+    <div class="srodek">
+      <section class="lewa">
+        <div class="okladka" id="okladka" data-a><i class="okl-w"></i><i class="okl-w"></i><span class="okl-zast" data-ikona="nuta"></span></div>
+        <div class="opis" data-a>
+          <strong id="tytul">Cisza</strong>
+          <span id="wykonawca">Nic teraz nie gra</span>
+        </div>
+        <div class="panel" id="panel" data-a>
+          <div class="postep" id="postep">
+            <span id="poz">0:00</span>
+            <div class="tor-pole" id="pole"><div class="tor"><div class="wyp" id="wyp"></div></div></div>
+            <span id="zostalo">-0:00</span>
+          </div>
+          <div class="sterowanie">
+            <button type="button" class="s-btn" id="prev" aria-label="Poprzedni utwór" data-ikona="prev"></button>
+            <button type="button" class="s-btn glowny" id="toggle" aria-label="Pauza / odtwarzaj">
+              <span class="ik-play" data-ikona="play"></span><span class="ik-pauza" data-ikona="pauza"></span>
+            </button>
+            <button type="button" class="s-btn" id="next" aria-label="Następny utwór" data-ikona="next"></button>
+          </div>
+          <div class="glosnosc" id="glosnosc" hidden>
+            <span class="g-ikona" id="g-ikona" data-ikona="glosnik"></span>
+            <input type="range" id="suwak" min="0" max="100" step="1" value="0" aria-label="Głośność">
+            <span class="g-wartosc" id="g-wartosc">0%</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="tekst" id="tekst" data-a>
+        <div class="t-dopisek" id="t-dopisek" hidden>bez synchronizacji</div>
+        <div class="t-okno" id="t-okno"><div class="t-lista" id="t-lista"></div></div>
+      </section>
+    </div>
+  </main>
+
+  <script src="../lib/linie.js"></script>
+  <script src="kolor.js"></script>
+  <script src="ekran.js"></script>
+</body>
+</html>

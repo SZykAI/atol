@@ -51,7 +51,7 @@ svg .wyp-ik { fill: currentColor; stroke: none; }
 /* ---------- pastylka ---------- */
 #wyspa {
   position: absolute;
-  left: 10px; top: 8px;
+  left: 20px; top: 8px;               /* = PLOTNO_X w wyspa.js: płótno 640 na środku okna 680 */
   width: 640px; height: 480px;        /* stałe "płótno"; widoczny fragment wycina clip-path */
   background: #000;
   clip-path: inset(0 259px 446px 259px round 17px);
@@ -184,6 +184,10 @@ body.notch .rozw { padding-top: 20px; }
 .karta-gora { display: flex; align-items: center; gap: 14px; }
 .okl.duza { width: 62px; height: 62px; border-radius: 15px; }
 .okl.duza .okl-zast { width: 42%; height: 42%; }
+/* klik w okładkę otwiera ekran muzyki; „scale” nie koliduje z animacjami wejścia (one używają transform) */
+.okl.duza { cursor: pointer; transition: scale .25s var(--przejscie-wej), box-shadow .2s; }
+.okl.duza:hover { scale: 1.07; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .3); }
+.okl.duza:active { scale: .94; }
 .opis { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .opis strong, .opis span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; will-change: opacity, transform; }
 .opis strong { font-size: 15.5px; font-weight: 600; letter-spacing: -.1px; }

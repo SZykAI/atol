@@ -25,6 +25,7 @@ Aplikacja ma dwie części:
 | Działa minutnik | licznik na pomarańczowo (razem z muzyką albo sam) |
 | Kliknięcie | rozwinięta karta z lekkim cieniem dookoła: okładka, tytuł, wykonawca, pasek postępu (np. `2:01` i `-0:13`), przyciski ⏮ ⏯ ⏭, a pod spodem kafelki włączonych modułów |
 | Powiadomienie | wyspa na ok. 3 s rozszerza się z ikoną i opisem |
+| Kliknięcie w okładkę (rozwinięta karta) | **ekran muzyki** na cały ekran: data i zegar, duża okładka, pasek postępu, przyciski, głośność, a obok tekst piosenki (gdy jest włączony i dostępny). Zamyka go **Esc** albo **X**, **spacja** to pauza / odtwarzanie. Dla ostrej okładki, gdy ekran jest otwarty, tytuł i wykonawca są wysyłane do wyszukiwarki Deezer, a gdy nic nie znajdzie, do iTunes (Apple) |
 
 **Zachowanie**
 

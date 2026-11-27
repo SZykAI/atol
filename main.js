@@ -28,6 +28,8 @@ const { utworzFiltrGrania } = require('./lib/granie');
 const { utworzFiltrPozycji, moznaPrzewinac } = require('./lib/przewijanie');
 const { utworzTeksty } = require('./lib/tekst');
 const MINUTNIK = require('./lib/minutnik');
+const EKRAN = require('./lib/ekran');
+const OKLADKI = require('./lib/okladki');
 
 // ---------- stałe ----------
 const SZEROKOSC_OKNA_WYSPY = 680;   // okno jest stałe i większe niż pastylka — zmienia się tylko pastylka (CSS)
@@ -284,7 +286,7 @@ function utworzOknoWyspy() {
     if (!zyje(oknoWyspa)) return;
     doWyspy('wyspa:ustawienia', ustawienia);
     if (ostatniaMedia) doWyspy('wyspa:media', ostatniaMedia);
-    if (pelnyEkran) return;                     // jest pełny ekran: pokażemy po jego zakończeniu
+    if (wyspaSchowana()) return;                // pełny ekran: pokażemy po jego zakończeniu
     oknoWyspa.showInactive();
     doWyspy('wyspa:widocznosc', true);           // animacja wysunięcia
   });
@@ -305,25 +307,96 @@ function ustawBudzikMinutnika(koniec) {
 }
 
 let tUkrycia = null;
+const ODDANIE_MS = 130;        // tyle gaśnie treść wyspy, zanim kształt przejmie ekran muzyki
+const POKRYCIE_MS = 90;        // tyle dajemy drugiemu oknu na narysowanie się, zanim pierwsze zniknie
+let ignorujPelnyDo = 0;
 
 // Pełny ekran w innej aplikacji: wyspa płynnie znika (animacja w oknie), potem chowamy okno naprawdę,
 // żeby nie wisiało nad grą. Po wyjściu z pełnego ekranu — pokazujemy i wysuwamy.
 function ustawPelnyEkran(wartosc) {
+  if (wartosc && Date.now() < ignorujPelnyDo) return;     // spóźniony odczyt naszego zamykanego ekranu muzyki
   if (pelnyEkran === wartosc) return;
   pelnyEkran = wartosc;
   dbg('pełny ekran:', wartosc);
+  odswiezWidocznoscWyspy();
+}
+
+// Wyspa jest schowana, gdy coś działa na pełnym ekranie ALBO otwarty jest nasz ekran muzyki. (Pomocnik widzi
+// ekran muzyki jako pełny ekran — dlatego o widoczności zawsze decydują oba warunki razem.)
+function wyspaSchowana() { return pelnyEkran || ekranMuzyki.otwarty(); }
+
+function odswiezWidocznoscWyspy() {
   odswiezPoziom();
   if (!zyje(oknoWyspa)) return;
   clearTimeout(tUkrycia);
-  if (wartosc) {
+  if (ekranMuzyki.otwarty()) {
+    // Ekran muzyki przejmuje kształt wyspy: bez animacji chowania. Chwila zwłoki, aż nowe okno się narysuje.
+    // Okna wyspy nie ukrywamy (jest niewidoczne i przepuszcza mysz), dzięki czemu wraca bez opóźnienia.
+    tUkrycia = setTimeout(() => { if (ekranMuzyki.otwarty()) doWyspy('wyspa:ekran-etap', 'ukryj'); }, POKRYCIE_MS);
+  } else if (wyspaSchowana()) {
     doWyspy('wyspa:widocznosc', false);
-    tUkrycia = setTimeout(() => { if (zyje(oknoWyspa) && pelnyEkran) oknoWyspa.hide(); }, CZAS_ANIMACJI_UKRYCIA_MS);
+    tUkrycia = setTimeout(() => { if (zyje(oknoWyspa) && wyspaSchowana()) oknoWyspa.hide(); }, CZAS_ANIMACJI_UKRYCIA_MS);
   } else {
     if (!oknoWyspa.isVisible()) oknoWyspa.showInactive();
     oknoWyspa.setAlwaysOnTop(true, 'screen-saver');   // po grze system mógł zmienić kolejność okien
     doWyspy('wyspa:widocznosc', true);
   }
 }
+
+/* ===================== ekran muzyki ===================== */
+// Cały ekran z okładką, sterowaniem i tekstem (lib/ekran.js, okna/ekran.*). Otwiera go klik w okładkę.
+const ekranMuzyki = EKRAN.utworz({
+  BrowserWindow, screen,
+  opcje: { title: MARKA.NAZWA + ' — ekran muzyki', icon: ikonaSciezka, webPreferences: opcjeWeb },
+  strona: path.join(__dirname, 'okna', 'ekran.html'),
+  // rozwinięta wyspa oddaje fokus PRZED pokazaniem ekranu (później mogłaby go ekranowi odebrać),
+  // a jej treść gaśnie — zostaje czarny kształt, z którego wyrośnie ekran
+  przedPokazaniem: () => {
+    if (!zyje(oknoWyspa)) return null;
+    wyspaRozwinieta = false;
+    oknoWyspa.setFocusable(false);
+    doWyspy('wyspa:ekran-etap', 'oddaj');
+    return new Promise((dalej) => setTimeout(dalej, ODDANIE_MS));
+  },
+  // ekran skurczył się do kształtu wyspy: wyspa pojawia się dokładnie pod nim (zanim okno ekranu zniknie)
+  przedZnikniecem: () => {
+    pelnyEkran = false;                                   // „pełny ekran” widziany przez pomocnika to był nasz
+    ignorujPelnyDo = Date.now() + 800;
+    clearTimeout(tUkrycia);
+    if (!zyje(oknoWyspa)) return;
+    if (!oknoWyspa.isVisible()) oknoWyspa.showInactive();
+    oknoWyspa.setAlwaysOnTop(true, 'screen-saver');
+    doWyspy('wyspa:ekran-etap', 'wroc');
+    odswiezPoziom();
+  },
+  pokrycie: POKRYCIE_MS,
+  naZmiane: () => odswiezWidocznoscWyspy(),
+  dbg: (...a) => dbg(...a)
+});
+
+ipcMain.on('wyspa:ekran', (e, ksztalt) => {
+  if (zyje(oknoWyspa) && e.sender === oknoWyspa.webContents) ekranMuzyki.otworz(ksztalt);
+});
+
+ipcMain.handle('ekran:start', async () => {
+  const glosnosc = zPomocnika.glosnosc !== undefined ? zPomocnika.glosnosc : await odczytajGlosnosc();
+  odswiezOstraOkladke();             // bez czekania — ekran otwiera się od razu, ostry obrazek dojdzie
+  return { media: ostatniaMedia, tekst: ostatniTekst, glosnosc, ksztalt: ekranMuzyki.ksztalt() };
+});
+
+ipcMain.handle('ekran:pokaz', (e) => ekranMuzyki.nadawca(e.sender) && ekranMuzyki.pokaz());
+
+ipcMain.on('ekran:zamknij', (e) => { if (ekranMuzyki.nadawca(e.sender)) ekranMuzyki.wroc(); });
+
+// Suwak głośności: przez pomocnika (natychmiast), a gdy go nie ma — przez zapasową bibliotekę.
+ipcMain.on('ekran:glosnosc', (e, wartosc) => {
+  if (!ekranMuzyki.nadawca(e.sender) || !Number.isFinite(wartosc)) return;
+  const poziom = Math.round(Math.max(0, Math.min(100, wartosc)));
+  if (pomocnik && !systemNiedostepny) { wyslijDoPomocnika('glosnosc ' + poziom); return; }
+  loudness.setVolume(poziom)
+    .then(() => (poziom > 0 ? loudness.setMuted(false) : null))
+    .catch((blad) => dbg('ustawianie głośności:', blad.message));
+});
 
 function uruchomWyspe() {
   if (zyje(oknoWyspa)) return;
@@ -339,6 +412,7 @@ function uruchomWyspe() {
 // Wyłączenie: animacja schowania, potem zamknięcie okna i zatrzymanie pracy w tle.
 // Aplikacja dalej działa (zasobnik, ustawienia), więc wyspę można włączyć ponownie.
 function wylaczWyspe(potem) {
+  ekranMuzyki.zamknij(true);
   zatrzymajMonitor();
   zatrzymajPomocnika();
   const okno = oknoWyspa;
@@ -358,7 +432,7 @@ function resetujWyspe() {
 
 // Gdy zmieni się układ monitorów lub rozdzielczość — ustaw wyspę ponownie
 function pilnujPolozenia() {
-  const przesun = () => { if (zyje(oknoWyspa)) oknoWyspa.setBounds(polozenieWyspy()); };
+  const przesun = () => { if (zyje(oknoWyspa)) oknoWyspa.setBounds(polozenieWyspy()); ekranMuzyki.dopasuj(); };
   screen.on('display-metrics-changed', przesun);
   screen.on('display-added', przesun);
   screen.on('display-removed', przesun);
@@ -490,6 +564,7 @@ function nowyOdczyt(bateria, glosnosc) {
   };
   for (const z of wykryjZdarzenia(odczyt)) {
     if (!U.czyPokazac(ustawienia, z.typ)) continue;
+    if (z.typ === 'glosnosc' && ekranMuzyki.otwarty()) continue;     // ekran muzyki ma własny suwak
     dbg('zdarzenie:', JSON.stringify(z));
     doWyspy('wyspa:powiadomienie', z);
   }
@@ -561,15 +636,27 @@ function sciezkaSkryptu(nazwa) {
 function ustawMedia(stan) {
   ostatniaMedia = stan;
   doWyspy('wyspa:media', stan);
+  ekranMuzyki.wyslij('ekran:media', stan);
   odswiezPoziom();
   odswiezTekst();
+  odswiezOstraOkladke();
+}
+
+// Ostra okładka (lib/okladki.js, wyszukiwarka iTunes) — pytamy tylko, gdy istnieje okno ekranu muzyki.
+const okladki = OKLADKI.utworz({ fetch: (adres, opcje) => fetch(adres, opcje), dbg: (...a) => dbg(...a) });
+
+async function odswiezOstraOkladke() {
+  const m = ostatniaMedia;
+  if (!m || !m.klucz || !ekranMuzyki.okno()) return;
+  const url = await okladki.znajdz(m.klucz, m.tytul, m.wykonawca);
+  if (url && ostatniaMedia && ostatniaMedia.klucz === m.klucz) ekranMuzyki.wyslij('ekran:okladka', { klucz: m.klucz, url });
 }
 
 // Poziom dźwięku dla słupków pomocnik czyta i wysyła (~15 razy/s) tylko wtedy, gdy słupki są widoczne i coś gra.
 let poziomWlaczony = false;        // ostatnio wysłane do pomocnika (nowy pomocnik startuje z wyłączonym)
 
 function odswiezPoziom() {
-  const potrzebny = !!(pomocnik && zyje(oknoWyspa) && !pelnyEkran && ustawienia.moduly.muzyka
+  const potrzebny = !!(pomocnik && zyje(oknoWyspa) && !wyspaSchowana() && ustawienia.moduly.muzyka
     && ostatniaMedia && ostatniaMedia.gra);
   if (potrzebny === poziomWlaczony) return;
   poziomWlaczony = potrzebny;
@@ -587,6 +674,7 @@ let tTekstu = null;
 function ustawTekst(t) {
   ostatniTekst = t;
   doWyspy('wyspa:tekst', t);
+  ekranMuzyki.wyslij('ekran:tekst', t);
 }
 
 function odswiezTekst(odRazu) {
@@ -620,8 +708,9 @@ function przetworzMedia(s) {
 
   const gra = filtrGrania.odczyt(s.klucz, !!s.gra, Date.now());
   if (gra) ostatnioGralo = Date.now();
-  // pokazujemy, gdy gra; po pauzie jeszcze przez chwilę (żeby dało się wznowić z wyspy)
-  const pokazuj = gra || (Date.now() - ostatnioGralo < MEDIA_PAUZA_POKAZUJ_MS);
+  // pokazujemy, gdy gra; po pauzie jeszcze przez chwilę (żeby dało się wznowić z wyspy);
+  // na otwartym ekranie muzyki wstrzymany utwór zostaje bez limitu czasu
+  const pokazuj = gra || ekranMuzyki.otwarty() || (Date.now() - ostatnioGralo < MEDIA_PAUZA_POKAZUJ_MS);
   if (!pokazuj) { if (ostatniaMedia) ustawMedia(null); return; }
 
   if (!ostatniaMedia || ostatniaMedia.klucz !== s.klucz) ostatniaOkladka = null;
@@ -645,6 +734,7 @@ function przetworzLiniePomocnika(linia) {
     case 'poziom': if (!pelnyEkran) doWyspy('wyspa:poziom', s.p / 10000); break;
     case 'glosnosc':
       zPomocnika.glosnosc = s.brak ? null : { poziom: s.poziom, wyciszony: !!s.wyciszony };
+      ekranMuzyki.wyslij('ekran:glosnosc-stan', zPomocnika.glosnosc);
       if (U.potrzebaGlosnosci(ustawienia)) nowyOdczyt(ostatnieDane.bateria, zPomocnika.glosnosc);
       break;
     case 'zasilanie':
@@ -731,10 +821,11 @@ ipcMain.handle('wyspa:start', async () => ({
   ustawienia, dane: ostatnieDane, schowek: await opisSchowka(),
   media: ostatniaMedia, tekst: ostatniTekst,       // czytane PO await — oba z tej samej chwili
   aktualizacja: biezacaOferta(),
-  widoczna: zyje(oknoWyspa) && oknoWyspa.isVisible() && !pelnyEkran
+  widoczna: zyje(oknoWyspa) && oknoWyspa.isVisible() && !wyspaSchowana()
 }));
 
 ipcMain.on('wyspa:rozwiniecie', (_e, rozwinieta) => {
+  const byla = wyspaRozwinieta;
   wyspaRozwinieta = !!rozwinieta;
   if (!zyje(oknoWyspa)) return;
   if (wyspaRozwinieta) {
@@ -745,7 +836,7 @@ ipcMain.on('wyspa:rozwiniecie', (_e, rozwinieta) => {
     if (ustawienia.moduly.procesor) {
       odczytajProcesor().then((c) => { ostatnieDane = { ...ostatnieDane, procesor: c }; doWyspy('wyspa:dane', ostatnieDane); });
     }
-  } else {
+  } else if (byla) {
     oknoWyspa.setFocusable(false);
   }
 });
@@ -910,6 +1001,9 @@ app.whenReady().then(() => {
       zdarzenie: (z) => doWyspy('wyspa:powiadomienie', z),
       media: (m) => ustawMedia(m),
       tekst: () => ostatniTekst,
+      ustawTekst: (t) => ustawTekst(t),                          // zmyślony tekst do testów
+      ekran: (ksztalt) => ekranMuzyki.otworz(ksztalt),
+      oknoEkranu: () => ekranMuzyki.okno(),
       dane: (d) => { ostatnieDane = d; doWyspy('wyspa:dane', d); },
       pelny: (v) => ustawPelnyEkran(!!v),
       pomocnik: (obiekt) => przetworzLiniePomocnika(JSON.stringify(obiekt)),   // udaje linię z pomocnika
@@ -933,6 +1027,7 @@ app.whenReady().then(() => {
 
 app.on('before-quit', () => {
   koniecAplikacji = true;
+  ekranMuzyki.zamknij(true);
   zatrzymajMonitor();
   zatrzymajPomocnika();
 });

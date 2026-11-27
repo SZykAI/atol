@@ -438,7 +438,7 @@
     // przyciski, pliki, pasek przewijania i widok tekstu robią swoje, nie zwijają wyspy;
     // przy „Aktualizacja gotowa” także klik obok przycisków nic nie robi (łatwo chybić)
     if (stan === 'akt') return;
-    if (klikZPaska || e.target.closest('button, .sch-plik, .karta.tryb-tekst, .postep.mozna .tor-pole, .minutnik.edycja')) return;
+    if (klikZPaska || e.target.closest('button, .sch-plik, .okl.duza, .karta.tryb-tekst, .postep.mozna .tor-pole, .minutnik.edycja')) return;
     if (stan === 'rozw') zwin();
     else if (maCoRozwinac()) rozwin();
     else if (stan === 'powiad') { powiadAktywne = false; aktualizujStan(); }
@@ -776,33 +776,51 @@
   var oklMala = new Okladka($('k-okladka'));
   var oklDuza = new Okladka($('r-okladka'));
 
-  // Kolor słupków: uśredniony, nasycony kolor okładki (jak w iPhonie)
+  // Kolor słupków: uśredniony, nasycony kolor okładki (jak w iPhonie) — liczy go kolor.js
   function kolorZOkladki(url) {
     if (!url) { wyspa.style.setProperty('--viz-kolor', '#f2f2f7'); return; }
-    var img = new Image();
-    img.onload = function () {
+    window.AtolKolor.zOkladki(url, function (k) {
       if (url !== oklDuza.url) return;
-      try {
-        var c = document.createElement('canvas'); c.width = c.height = 16;
-        var g = c.getContext('2d', { willReadFrequently: true });
-        g.drawImage(img, 0, 0, 16, 16);
-        var d = g.getImageData(0, 0, 16, 16).data;
-        var r = 0, gr = 0, b = 0, waga = 0;
-        for (var i = 0; i < d.length; i += 4) {
-          var mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]);
-          var wg = (mx - mn) / 255 + 0.05;                      // piksele nasycone ważą więcej
-          if (mx < 40) wg *= 0.2;                               // prawie czarne prawie się nie liczą
-          r += d[i] * wg; gr += d[i + 1] * wg; b += d[i + 2] * wg; waga += wg;
-        }
-        r /= waga; gr /= waga; b /= waga;
-        // rozjaśnij, żeby słupki były dobrze widoczne na czarnym tle
-        var max = Math.max(r, gr, b, 1), skala = Math.max(1, 210 / max);
-        var k = [r, gr, b].map(function (x) { return Math.min(255, Math.round(x * skala)); });
-        wyspa.style.setProperty('--viz-kolor', 'rgb(' + k.join(',') + ')');
-      } catch (e) { wyspa.style.setProperty('--viz-kolor', '#f2f2f7'); }
-    };
-    img.src = url;
+      wyspa.style.setProperty('--viz-kolor', k ? 'rgb(' + k.join(',') + ')' : '#f2f2f7');
+    });
   }
+
+  // Klik w dużą okładkę: ekran muzyki na cały ekran — „wyrasta” z bieżącego kształtu wyspy
+  $('r-okladka').addEventListener('click', function (e) {
+    if (stan !== 'rozw' || !media || !wewnatrz(e.clientX, e.clientY)) return;
+    var k = ksztalt();
+    var g = geometria(maKompakt() ? 'kompakt' : 'pusta');     // do tego kształtu ekran wróci przy zamykaniu
+    api.otworzEkran({ w: k.w, h: k.h, r: k.r, y: plotnoY, powrot: { w: g.w, h: g.h, r: g.r, y: plotnoY } });
+  });
+
+  // Przekazanie kształtu ekranowi muzyki i z powrotem — jeden ruch: wyspa nie robi wtedy własnych animacji
+  // chowania ani wysuwania, tylko w tym samym miejscu oddaje i odbiera czarny kształt.
+  api.naEkran(function (etap) {
+    if (etap === 'oddaj') {                      // treść gaśnie, kształt zostaje
+      if (WARSTWY[stan]) animujWyjscie(WARSTWY[stan], 110);
+    } else if (etap === 'ukryj') {               // ekran już przykrywa to miejsce — znikamy od razu
+      ustawPrzechwytywanie(false);
+      rozwinieta = false;
+      widocznaSystem = false;
+      sV.cel = 0; sV.dociagnij();
+      aktualizujStan();
+      clearTimeout(tKsztaltu);
+      var g = geometria(stan);
+      [[sW, g.w], [sH, g.h], [sR, g.r]].forEach(function (p) { p[0].cel = p[1]; p[0].dociagnij(); });
+      rysuj();
+    } else if (etap === 'wroc') {                // ekran skurczył się do naszego kształtu
+      widocznaSystem = true;
+      sV.cel = 1; sV.dociagnij();
+      aktualizujStan();
+      // sama treść się rozjaśnia, w miejscu — każde przesunięcie lub skala wyglądały tu jak przeskok
+      if (WARSTWY[stan]) elementy(WARSTWY[stan]).forEach(function (e) {
+        e.getAnimations().forEach(function (a) { a.cancel(); });
+        e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
+      });
+      rysuj();
+      budz();
+    }
+  });
 
   /* ====================== wizualizator ====================== */
   // Gdy gra, słupki idą za prawdziwym poziomem dźwięku z pomocnika (lib/poziom.js). Bez świeżych danych
@@ -1092,8 +1110,7 @@
   // Podświetla trwającą linię i przewija listę tak, żeby była na środku
   function tikTekstu(odRazu) {
     if (!maTekst() || !slowa.synchroniczny) return;
-    var p = pozycjaTeraz() + WYPRZEDZENIE_S, i = -1;
-    while (i + 1 < slowa.linie.length && slowa.linie[i + 1].czas <= p) i++;
+    var i = window.AtolLinie.indeks(slowa.linie, pozycjaTeraz() + WYPRZEDZENIE_S);
     var linie = tLista.children;
     if (i !== liniaTeraz) {
       if (linie[liniaTeraz]) linie[liniaTeraz].classList.remove('teraz');

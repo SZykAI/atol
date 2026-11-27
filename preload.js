@@ -3,6 +3,7 @@
  * Strony nie mają dostępu do Node.js; mogą wywołać tylko te funkcje.
  *   window.wyspa — dla okna wyspy
  *   window.panel — dla okna ustawień
+ *   window.ekran — dla ekranu muzyki (cały ekran)
  */
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
@@ -39,7 +40,25 @@ contextBridge.exposeInMainWorld('wyspa', {
   schowekUsun: (sciezka) => ipcRenderer.send('wyspa:schowek-usun', String(sciezka)),
   schowekOtworz: (sciezka) => ipcRenderer.send('wyspa:schowek-otworz', String(sciezka)),
   schowekPokaz: (sciezka) => ipcRenderer.send('wyspa:schowek-pokaz', String(sciezka)),
-  schowekPrzeciagnij: (sciezka) => ipcRenderer.send('wyspa:schowek-przeciagnij', String(sciezka))
+  schowekPrzeciagnij: (sciezka) => ipcRenderer.send('wyspa:schowek-przeciagnij', String(sciezka)),
+
+  // klik w okładkę: ekran muzyki na cały ekran; ksztalt = skąd ma „wyrosnąć”
+  otworzEkran: (ksztalt) => ipcRenderer.send('wyspa:ekran', ksztalt),
+  naEkran: nasluch('wyspa:ekran-etap')                       // 'oddaj' | 'ukryj' | 'wroc'
+});
+
+contextBridge.exposeInMainWorld('ekran', {
+  start: () => ipcRenderer.invoke('ekran:start'),            // multimedia, tekst, głośność i kształt wyspy
+  pokaz: () => ipcRenderer.invoke('ekran:pokaz'),            // strona gotowa → pokaż okno
+  zamknij: () => ipcRenderer.send('ekran:zamknij'),
+  naMedia: nasluch('ekran:media'),
+  naOkladke: nasluch('ekran:okladka'),                       // { klucz, url } — większy obrazek z internetu
+  naTekst: nasluch('ekran:tekst'),
+  naGlosnosc: nasluch('ekran:glosnosc-stan'),
+  glosnosc: (poziom) => ipcRenderer.send('ekran:glosnosc', Number(poziom)),
+  // sterowanie i przewijanie: te same kanały co wyspa
+  mediaKomenda: (komenda) => ipcRenderer.send('wyspa:media-komenda', String(komenda)),
+  mediaPrzewin: (sekundy, klucz) => ipcRenderer.send('wyspa:media-przewin', Number(sekundy), String(klucz))
 });
 
 contextBridge.exposeInMainWorld('panel', {
