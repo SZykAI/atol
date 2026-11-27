@@ -20,7 +20,8 @@
  * Rozwinięta wyspa ma dwie strony (4.1), przełączane kółkiem myszy: 1 — muzyka, kafelki, minutnik;
  * 2 — schowek na pliki. Plik przeciągnięty nad wyspę sam ją rozwija na stronie schowka.
  * Pusty schowek to nie duży panel, tylko mały pasek (ikona i „0”) — dalej w stanie „rozw”.
- * Karta muzyki ma drugi widok: tekst piosenki (mikrofon; moduł „tekst” w ustawieniach).
+ * Karta muzyki może pokazać tekst piosenki obok (mikrofon; moduł „tekst” w ustawieniach) — wyspa się wtedy
+ * poszerza i karta ma dwie kolumny.
  */
 (function () {
   'use strict';
@@ -36,7 +37,8 @@
 
   // "Płótno" #wyspa w oknie (musi się zgadzać z wyspa.css). W stylu NOTCH płótno zaczyna się na samej górze
   // ekranu (plotnoY = 0), a kształt jest "przyczepiony" do krawędzi.
-  var PLOTNO_W = 420, PLOTNO_H = 480, PLOTNO_X = 10;
+  // W oknie (main.js: 680 px) płótno stoi na środku; 640 mieści wyspę z tekstem (580), uszka notcha i odbicie sprężyny.
+  var PLOTNO_W = 640, PLOTNO_H = 480, PLOTNO_X = 20;
   var plotnoY = 8;
   var notch = false;
 
@@ -47,7 +49,8 @@
     muzykaTimer: { w: 296, h: 34 },
     powiad:      { w: 344, h: 68, r: 34 },
     akt:         { w: 344, h: 112, r: 34 },
-    rozw:        { w: 372, r: 40 }          // wysokość wynika z treści (mierzona)
+    rozw:        { w: 372, r: 40 },         // wysokość wynika z treści (mierzona)
+    tekst:       { w: 580 }                 // rozwinięta z tekstem piosenki obok karty (jak .rozw.tryb-tekst)
   };
 
   /* ====================== ikony (SVG) ====================== */
@@ -254,7 +257,10 @@
       var hp = GEOM.timer.h + (notch ? 2 : 0) + d * 6;
       return { w: GEOM.timer.w + d * 16, h: hp, r: notch ? 12 : hp / 2 };
     }
-    if (s === 'rozw') return { w: GEOM.rozw.w, h: wysokoscRozw, r: notch ? 30 : GEOM.rozw.r };
+    if (s === 'rozw') {
+      var szer = rozwEl.classList.contains('tryb-tekst') ? GEOM.tekst.w : GEOM.rozw.w;
+      return { w: szer, h: wysokoscRozw, r: notch ? 30 : GEOM.rozw.r };
+    }
     if (s === 'powiad') return notch ? { w: GEOM.powiad.w, h: GEOM.powiad.h + 2, r: 24 } : GEOM.powiad;
     if (s === 'akt') return notch ? { w: GEOM.akt.w, h: GEOM.akt.h + 2, r: 28 } : GEOM.akt;
     var g = s === 'kompakt'
@@ -391,6 +397,7 @@
     clearTimeout(tPowiad);
     ustawTrybTekstu(false, false);                    // po zwinięciu zawsze zaczynamy od zwykłej karty
     edycjaMinutnika(false);                           // i od gotowych czasów minutnika
+    wrocNaGlowna = false;
     pokazStrone(naStrone === 1 || !maGlowna() ? 1 : 0);
     wysokoscRozw = Math.ceil(rozwEl.offsetHeight);
     aktualizujStan();
@@ -477,6 +484,7 @@
     });
     stronaGlowna.hidden = n !== 0;
     stronaSchowek.hidden = n !== 1;
+    ukladTekstu();
     ukladSchowka();
     odswiezKropki();
     pilnujTekstu();
@@ -491,13 +499,22 @@
     wysokoscRozw = Math.ceil(rozwEl.offsetHeight);
   }
 
+  // true = wyspa sama uciekła na schowek, bo strona 1 na chwilę nie miała treści → wróci, gdy treść wróci
+  var wrocNaGlowna = false;
+
   function odswiezStrony() {
-    if (rozwinieta && !dozwolona(strona)) pokazStrone(strona === 1 ? 0 : 1);
-    else odswiezKropki();
+    if (rozwinieta && !dozwolona(strona)) {
+      wrocNaGlowna = strona === 0;
+      pokazStrone(strona === 1 ? 0 : 1);
+    } else if (rozwinieta && wrocNaGlowna && strona === 1 && dozwolona(0)) {
+      wrocNaGlowna = false;
+      pokazStrone(0);
+    } else odswiezKropki();
   }
 
   function zmienStrone(n) {
     if (stan !== 'rozw' || n === strona || !dozwolona(n)) return;
+    wrocNaGlowna = false;                     // stronę wybrał użytkownik
     strona = n;
     odswiezKropki();
     if (n === wyswietlona) {                 // powrót, zanim stara strona zdążyła zniknąć
@@ -531,7 +548,7 @@
   var kolko = { suma: 0, blokada: 0, t: null };
   wyspa.addEventListener('wheel', function (e) {
     if (stan !== 'rozw' || przeciaganie || !rozwEl.classList.contains('dwie-strony')) return;
-    if (e.target.closest && e.target.closest('.t-lista')) return;   // nad tekstem kółko przewija tylko tekst
+    if (e.target.closest && e.target.closest('.tekst-widok')) return;   // nad tekstem kółko przewija tylko tekst
     var lista = e.target.closest && e.target.closest('.sch-lista');
     if (lista && strona === 1) {
       if (e.deltaY > 0 && lista.scrollTop + lista.clientHeight < lista.scrollHeight - 1) return;
@@ -617,11 +634,12 @@
     }
   }
 
-  // Panel kurczy się w pasek pod kursorem z plikiem. Żeby wyspa nie migotała (zwiń → rozwiń → ...),
-  // do końca przeciągania celem jest też miejsce, które zajmowała na jego początku.
+  // Panel kurczy się pod kursorem z plikiem (pusty schowek → pasek; wyspa z tekstem → węższy schowek).
+  // Żeby wyspa nie migotała (zwiń → rozwiń → ...), do końca przeciągania celem jest też miejsce,
+  // które zajmowała na jego początku.
   function wStrefieUpuszczania(x, y) {
     var s = upuszczanie.strefa;
-    if (!upuszczanie.aktywne || !s || schowekLista.length) return false;
+    if (!upuszczanie.aktywne || !s || (schowekLista.length && s.w <= GEOM.rozw.w + 20)) return false;
     return Math.abs(x - (PLOTNO_X + PLOTNO_W / 2)) <= s.w / 2 && y >= plotnoY && y <= plotnoY + s.h;
   }
 
@@ -932,12 +950,23 @@
       oklDuza.ustaw(null, false);
       ustawTrybTekstu(false, false);
     }
-    $('t-tytul').textContent = media ? media.tytul || 'Bez tytułu' : '';
-    $('t-wykonawca').textContent = media ? media.wykonawca || media.album || media.zrodlo || '' : '';
     odswiezMikrofon();
     el.karta.hidden = !media;
     aktualizujStan();
     budz();
+  }
+
+  // Przy zmianie utworu system na chwilę nie podaje żadnych multimediów. Chwilę czekamy, zanim schowamy
+  // kartę — inaczej po kliknięciu „następny” wyspa przeskakiwała na schowek.
+  var BRAK_MEDIOW_MS = 4000;
+  var tBrakMediow = null;
+  function odbierzMedia(m) {
+    if (!media || (m && typeof m === 'object' && m.klucz)) {
+      clearTimeout(tBrakMediow); tBrakMediow = null;
+      naMedia(m);
+    } else if (!tBrakMediow) {
+      tBrakMediow = setTimeout(function () { tBrakMediow = null; naMedia(null); }, BRAK_MEDIOW_MS);
+    }
   }
 
   el.prev.addEventListener('click', function () { api.mediaKomenda('prev'); });
@@ -1093,6 +1122,11 @@
     }
   }
 
+  // Szeroka wyspa tylko na stronie z kartą — schowek zachowuje swoją szerokość
+  function ukladTekstu() {
+    rozwEl.classList.toggle('tryb-tekst', trybTekstu && wyswietlona === 0);
+  }
+
   function ustawTrybTekstu(wlacz, animuj) {
     if (wlacz === trybTekstu) return;
     trybTekstu = wlacz;
@@ -1100,8 +1134,8 @@
       e.getAnimations().forEach(function (a) { a.cancel(); });
     });
     el.karta.classList.toggle('tryb-tekst', wlacz);
-    stronaGlowna.classList.toggle('tryb-tekst', wlacz);
     $('tekst-widok').hidden = !wlacz;
+    ukladTekstu();
     if (wlacz) wypelnijTekst();
     if (animuj && stan === 'rozw' && wyswietlona === 0) {
       elementy(stronaGlowna).forEach(function (e, i) {
@@ -1111,7 +1145,11 @@
     }
     clearInterval(tTikTekstu);
     tTikTekstu = null;
-    pilnujTekstu();
+    // otwarta wyspa: nowa szerokość i wysokość od razu, sprężyny płynnie do nich dojadą
+    if (animuj && stan === 'rozw') {
+      wysokoscRozw = Math.ceil(rozwEl.offsetHeight);
+      aktualizujStan();
+    } else pilnujTekstu();
   }
 
   function naTekst(t) {
@@ -1449,7 +1487,7 @@
   api.naUstawienia(naUstawienia);
   api.naAktualizacje(naOferte);
   api.naDane(naDane);
-  api.naMedia(naMedia);
+  api.naMedia(odbierzMedia);
   api.naPoziom(function (p) { poziom.odczyt(p, performance.now()); });   // pętla animacji i tak działa, gdy gra
   api.naTekst(naTekst);
   api.naPowiadomienie(pokazPowiadomienie);

@@ -52,9 +52,9 @@ svg .wyp-ik { fill: currentColor; stroke: none; }
 #wyspa {
   position: absolute;
   left: 10px; top: 8px;
-  width: 420px; height: 480px;        /* stałe "płótno"; widoczny fragment wycina clip-path */
+  width: 640px; height: 480px;        /* stałe "płótno"; widoczny fragment wycina clip-path */
   background: #000;
-  clip-path: inset(0 149px 446px 149px round 17px);
+  clip-path: inset(0 259px 446px 259px round 17px);
   will-change: clip-path;
   contain: layout paint;
 }
@@ -78,7 +78,7 @@ body.notch .kompakt, body.notch .powiad, body.notch .akt { top: 1px; }
 body.notch .rozw { padding-top: 20px; }
 
 /* ===================== zwinięta ===================== */
-.kompakt { left: 0; width: 420px; height: 34px; }
+.kompakt { left: 0; width: 640px; height: 34px; }
 
 /* lewa i prawa część jadą razem z krawędziami pastylki (translateX ustawia wyspa.js) */
 .k-lewa { position: absolute; left: 0; top: 5px; height: 24px; display: flex; align-items: center; will-change: transform; }
@@ -240,25 +240,34 @@ body.notch .rozw { padding-top: 20px; }
 .s-mik.aktywny { background: #fff; color: #000; }
 .s-mik.aktywny:hover { background: #d1d1d6; }
 
-/* w widoku tekstu znikają: góra karty, postęp, kafelki i minutnik (inaczej nie zmieściłby się w płótnie) */
-.karta.tryb-tekst .karta-gora, .karta.tryb-tekst .postep { display: none; }
-.strona.tryb-tekst .kafle, .strona.tryb-tekst .minutnik { display: none; }
-
-.t-naglowek { display: flex; align-items: center; gap: 12px; }
-.t-dopisek { margin-top: 6px; font-size: 11.5px; line-height: 1.3; color: var(--szary); }
-.t-lista {
-  position: relative; height: 240px; margin-top: 8px;
-  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
-  -webkit-mask-image: linear-gradient(transparent, #000 26px, #000 calc(100% - 26px), transparent);
+/* otwarty tekst: szersza wyspa i dwie kolumny (szerokość = GEOM.tekst w wyspa.js) */
+.rozw.tryb-tekst { width: 580px; margin-left: -290px; }
+.karta.tryb-tekst {
+  display: grid; grid-template-columns: 252px minmax(0, 1fr); grid-template-rows: auto auto auto;
+  column-gap: 24px;
 }
-.t-lista.sync { padding: 100px 0; }       /* żeby pierwsza i ostatnia linia mogły stanąć na środku */
+.karta.tryb-tekst > .karta-gora { grid-area: 1 / 1; }
+.karta.tryb-tekst > .postep { grid-area: 2 / 1; }
+.karta.tryb-tekst > .sterowanie { grid-area: 3 / 1; justify-content: space-between; gap: 0; }
+.karta.tryb-tekst .karta-gora .viz, .karta.tryb-tekst #s-mik { display: none; }   /* tytuł dostaje całe miejsce */
+.karta:not(.tryb-tekst) #t-mik { display: none; }
+
+/* contain: size — tekst nie rozpycha karty, zajmuje dokładnie wysokość lewej kolumny */
+.tekst-widok { grid-area: 1 / 2 / 4 / 3; contain: size; display: flex; flex-direction: column; }
+.t-dopisek { flex: none; padding: 0 2px 4px; font-size: 11.5px; line-height: 1.3; color: var(--szary); }
+.t-lista {
+  position: relative; flex: 1; min-height: 0;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(transparent, #000 22px, #000 calc(100% - 22px), transparent);
+}
+.t-lista.sync { padding: 62px 0; }        /* żeby pierwsza i ostatnia linia mogły stanąć na środku */
 .t-linia {
   margin: 0; padding: 5px 2px; overflow-wrap: anywhere;
   font-size: 16px; font-weight: 600; line-height: 1.3; color: rgba(255, 255, 255, .34);
   transition: color .3s;
 }
 .t-linia.teraz { color: #fff; }
-.t-lista:not(.sync) { padding: 18px 0; }
+.t-lista:not(.sync) { padding: 14px 0; }
 .t-lista:not(.sync) .t-linia { padding: 2px; min-height: 22px; font-size: 14px; font-weight: 500; color: rgba(255, 255, 255, .82); }
 
 /* ---------- kafelki ---------- */

@@ -30,7 +30,7 @@ const { utworzTeksty } = require('./lib/tekst');
 const MINUTNIK = require('./lib/minutnik');
 
 // ---------- stałe ----------
-const SZEROKOSC_OKNA_WYSPY = 440;   // okno jest stałe i większe niż pastylka — zmienia się tylko pastylka (CSS)
+const SZEROKOSC_OKNA_WYSPY = 680;   // okno jest stałe i większe niż pastylka — zmienia się tylko pastylka (CSS)
 const WYSOKOSC_OKNA_WYSPY = 520;    // przezroczysty obszar wokół pastylki przepuszcza kliknięcia
 const BATERIA_CACHE_MS = 2000;      // si.battery() w Windows jest wolne
 const MONITOR_CO_MS = 1000;         // co ile sprawdzamy baterię / głośność / procesor

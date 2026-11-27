@@ -55,15 +55,8 @@
             <div class="tor-pole" id="r-pole"><div class="tor"><div class="wyp" id="r-wyp"></div></div></div>
             <span id="r-zostalo">-0:00</span>
           </div>
-          <!-- widok tekstu: zastępuje górę karty i pasek postępu, przyciski zostają pod spodem -->
+          <!-- tekst piosenki: prawa kolumna karty (wyspa się poszerza), lewa to okładka, pasek i przyciski -->
           <div class="tekst-widok" id="tekst-widok" hidden>
-            <div class="t-naglowek" data-a>
-              <div class="opis">
-                <strong id="t-tytul"></strong>
-                <span id="t-wykonawca"></span>
-              </div>
-              <button type="button" class="s-mik aktywny" id="t-mik" aria-label="Wróć do karty utworu" title="Wróć do karty utworu" data-ikona="mikrofon"></button>
-            </div>
             <div class="t-dopisek" id="t-dopisek" data-a hidden>bez synchronizacji</div>
             <div class="t-lista" id="t-lista" data-a></div>
           </div>
@@ -73,6 +66,8 @@
               <span class="ik-play" data-ikona="play"></span><span class="ik-pauza" data-ikona="pauza"></span>
             </button>
             <button type="button" class="s-btn" id="s-next" aria-label="Następny utwór" data-ikona="next"></button>
+            <!-- widoczny tylko przy otwartym tekście (CSS): zamyka go -->
+            <button type="button" class="s-mik aktywny" id="t-mik" aria-label="Wróć do karty utworu" title="Wróć do karty utworu" data-ikona="mikrofon"></button>
           </div>
         </section>
 
