@@ -29,8 +29,17 @@ test('stare ustawienia z wersji 3.0 (usunięty wyzwalacz okien) nie psują wczyt
 
 test('domyślnie włączona jest muzyka i schowek (pusta pastylka w spoczynku)', () => {
   const u = domyslne();
-  assert.deepEqual(u.moduly, { muzyka: true, tekst: false, bateria: false, procesor: false, glosnosc: false, timer: false, schowek: true });
+  assert.deepEqual(u.moduly, { muzyka: true, tekst: false, bateria: false, procesor: false, glosnosc: false, timer: false, schowek: true, szkro: false });
   assert.equal(u.autostartUstawiony, false);
+});
+
+test('SZkrO: domyślnie wyłączony (także dla starych ustawień), włączenie i folder zapamiętane', () => {
+  assert.equal(domyslne().moduly.szkro, false);
+  assert.equal(normalizuj({ moduly: { muzyka: true, schowek: true } }).moduly.szkro, false);
+  assert.equal(normalizuj({ moduly: { szkro: true } }).moduly.szkro, true);
+  assert.equal(normalizuj({ moduly: { szkro: 'tak' } }).moduly.szkro, false);
+  assert.equal(normalizuj({ szkro: { folder: ' D:/modele ' } }).szkro.folder, 'D:/modele');
+  assert.equal(normalizuj({ szkro: { folder: 5 } }).szkro.folder, '');
 });
 
 test('tekst piosenki: domyślnie wyłączony (także dla starych ustawień), włączenie zapamiętane', () => {

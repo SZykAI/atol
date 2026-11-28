@@ -44,7 +44,15 @@ contextBridge.exposeInMainWorld('wyspa', {
 
   // klik w okładkę: ekran muzyki na cały ekran; ksztalt = skąd ma „wyrosnąć”
   otworzEkran: (ksztalt) => ipcRenderer.send('wyspa:ekran', ksztalt),
-  naEkran: nasluch('wyspa:ekran-etap')                       // 'oddaj' | 'ukryj' | 'wroc'
+  naEkran: nasluch('wyspa:ekran-etap'),                      // 'oddaj' | 'ukryj' | 'wroc'
+
+  // asystent SZkrO (lokalny model; tylko przy włączonym module)
+  szkroObudz: () => ipcRenderer.invoke('szkro:obudz'),       // otwarto panel → start modelu w tle
+  szkroWyslij: (tekst) => ipcRenderer.invoke('szkro:wyslij', String(tekst)),       // → { akcja, odpowiedz, karta? }
+  szkroDecyzja: (id, tak) => ipcRenderer.invoke('szkro:decyzja', Number(id), !!tak),   // przycisk na karcie
+  naSzkro: nasluch('wyspa:szkro'),                           // { typ: 'stan' | 'fragment', tekst }
+  naSzkroOtworz: nasluch('wyspa:szkro-otworz'),              // skrót Ctrl+Alt+Spacja
+  naSzkroMinutnik: nasluch('wyspa:szkro-minutnik')           // minuty
 });
 
 contextBridge.exposeInMainWorld('ekran', {

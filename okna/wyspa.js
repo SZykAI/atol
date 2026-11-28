@@ -20,6 +20,7 @@
  * Rozwinięta wyspa ma dwie strony (4.1), przełączane kółkiem myszy: 1 — muzyka, kafelki, minutnik;
  * 2 — schowek na pliki. Plik przeciągnięty nad wyspę sam ją rozwija na stronie schowka.
  * Pusty schowek to nie duży panel, tylko mały pasek (ikona i „0”) — dalej w stanie „rozw”.
+ * Trzecia strona to asystent SZkrO (moduł „szkro”; szkro-panel.js), otwierana też skrótem Ctrl+Shift+Spacja.
  * Karta muzyki może pokazać tekst piosenki obok (mikrofon; moduł „tekst” w ustawieniach) — wyspa się wtedy
  * poszerza i karta ma dwie kolumny.
  */
@@ -71,7 +72,8 @@
     plik: '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>',
     folder: '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
     x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
-    mikrofon: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>'
+    mikrofon: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>',
+    iskra: '<svg viewBox="0 0 24 24"><path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/><path d="M19 16v5M16.5 18.5h5"/></svg>'
   };
 
   Array.prototype.forEach.call(document.querySelectorAll('[data-ikona]'), function (el) {
@@ -248,7 +250,7 @@
     var m = ustawienia.moduly;
     return !!media || m.bateria || m.glosnosc || m.procesor || m.timer;
   }
-  function maCoRozwinac() { return maGlowna() || !!ustawienia.moduly.schowek; }
+  function maCoRozwinac() { return maGlowna() || !!ustawienia.moduly.schowek || !!ustawienia.moduly.szkro; }
 
   function geometria(s) {
     if (s === 'rozw' && jestPasek()) {
@@ -389,7 +391,7 @@
     });
   }
 
-  // naStrone: 1 = od razu schowek; bez podania — strona 1, a jeśli nie ma na niej nic — schowek
+  // naStrone: 1 = od razu schowek, 2 = SZkrO; bez podania — pierwsza strona, która ma co pokazać
   function rozwin(naStrone) {
     if (!maCoRozwinac()) return;
     rozwinieta = true;
@@ -398,7 +400,7 @@
     ustawTrybTekstu(false, false);                    // po zwinięciu zawsze zaczynamy od zwykłej karty
     edycjaMinutnika(false);                           // i od gotowych czasów minutnika
     wrocNaGlowna = false;
-    pokazStrone(naStrone === 1 || !maGlowna() ? 1 : 0);
+    pokazStrone(naStrone !== undefined && dozwolona(naStrone) ? naStrone : pierwszaStrona());
     wysokoscRozw = Math.ceil(rozwEl.offsetHeight);
     aktualizujStan();
     api.ustawRozwiniecie(true);
@@ -408,6 +410,7 @@
   function zwin() {
     if (!rozwinieta) return;
     rozwinieta = false;
+    panelSzkro.zostaw();
     aktualizujStan();
     api.ustawRozwiniecie(false);
   }
@@ -438,7 +441,7 @@
     // przyciski, pliki, pasek przewijania i widok tekstu robią swoje, nie zwijają wyspy;
     // przy „Aktualizacja gotowa” także klik obok przycisków nic nie robi (łatwo chybić)
     if (stan === 'akt') return;
-    if (klikZPaska || e.target.closest('button, .sch-plik, .okl.duza, .karta.tryb-tekst, .postep.mozna .tor-pole, .minutnik.edycja')) return;
+    if (klikZPaska || e.target.closest('button, .sch-plik, .okl.duza, .karta.tryb-tekst, .postep.mozna .tor-pole, .minutnik.edycja, #strona-szkro')) return;
     if (stan === 'rozw') zwin();
     else if (maCoRozwinac()) rozwin();
     else if (stan === 'powiad') { powiadAktywne = false; aktualizujStan(); }
@@ -463,31 +466,40 @@
   // ~120 ms podmiany: stara treść znika, potem wchodzi nowa, a wysokość wyspy dopasowuje sprężyna).
 
   var strona = 0, wyswietlona = 0, tStrony = null;
-  var stronaGlowna = $('strona-glowna'), stronaSchowek = $('strona-schowek');
+  var stronaGlowna = $('strona-glowna'), stronaSchowek = $('strona-schowek'), stronaSzkro = $('strona-szkro');
+  var STRONY = [stronaGlowna, stronaSchowek, stronaSzkro];
   var kropki = document.querySelectorAll('#kropki i');
+  var panelSzkro = window.AtolSzkro.utworz(api);
 
-  function stronaEl(n) { return n === 1 ? stronaSchowek : stronaGlowna; }
-  function dozwolona(n) { return n === 1 ? !!ustawienia.moduly.schowek : maGlowna(); }
+  function stronaEl(n) { return STRONY[n]; }
+  function dozwolona(n) {
+    return n === 2 ? !!ustawienia.moduly.szkro : n === 1 ? !!ustawienia.moduly.schowek : maGlowna();
+  }
+  function dostepneStrony() { return [0, 1, 2].filter(dozwolona); }
+  function pierwszaStrona() { var d = dostepneStrony(); return d.length ? d[0] : 0; }
 
   function odswiezKropki() {
-    rozwEl.classList.toggle('dwie-strony', dozwolona(0) && dozwolona(1));
-    kropki[0].classList.toggle('aktywna-kropka', strona === 0);
-    kropki[1].classList.toggle('aktywna-kropka', strona === 1);
+    rozwEl.classList.toggle('dwie-strony', dostepneStrony().length > 1);   // „dwie lub więcej”
+    [].forEach.call(kropki, function (k, i) {
+      k.hidden = !dozwolona(i);
+      k.classList.toggle('aktywna-kropka', strona === i);
+    });
   }
 
   // Natychmiast (bez animacji) — przy rozwijaniu i gdy bieżąca strona przestała być dostępna
   function pokazStrone(n) {
     clearTimeout(tStrony); tStrony = null;
     strona = wyswietlona = n;
-    [stronaGlowna, stronaSchowek].forEach(function (s) {
+    STRONY.forEach(function (s) {
       elementy(s).forEach(function (e) { e.getAnimations().forEach(function (a) { a.cancel(); }); });
     });
-    stronaGlowna.hidden = n !== 0;
-    stronaSchowek.hidden = n !== 1;
+    STRONY.forEach(function (s, i) { s.hidden = n !== i; });
     ukladTekstu();
     ukladSchowka();
     odswiezKropki();
     pilnujTekstu();
+    if (n !== 2) panelSzkro.zostaw();
+    else if (rozwinieta) panelSzkro.otwarto();
   }
 
   // Pusty schowek na ekranie → mały pasek zamiast panelu
@@ -505,8 +517,8 @@
   function odswiezStrony() {
     if (rozwinieta && !dozwolona(strona)) {
       wrocNaGlowna = strona === 0;
-      pokazStrone(strona === 1 ? 0 : 1);
-    } else if (rozwinieta && wrocNaGlowna && strona === 1 && dozwolona(0)) {
+      pokazStrone(pierwszaStrona());
+    } else if (rozwinieta && wrocNaGlowna && strona !== 0 && dozwolona(0) && !(strona === 2 && panelSzkro.zajety())) {
       wrocNaGlowna = false;
       pokazStrone(0);
     } else odswiezKropki();
@@ -544,13 +556,13 @@
     }, 120);
   }
 
-  // Kółko myszy: w dół → schowek, w górę → strona 1. Lista plików, która się przewija, ma pierwszeństwo.
+  // Kółko myszy: w dół → następna strona, w górę → poprzednia. Lista, która się przewija, ma pierwszeństwo.
   var kolko = { suma: 0, blokada: 0, t: null };
   wyspa.addEventListener('wheel', function (e) {
     if (stan !== 'rozw' || przeciaganie || !rozwEl.classList.contains('dwie-strony')) return;
     if (e.target.closest && e.target.closest('.tekst-widok')) return;   // nad tekstem kółko przewija tylko tekst
-    var lista = e.target.closest && e.target.closest('.sch-lista');
-    if (lista && strona === 1) {
+    var lista = e.target.closest && e.target.closest('.sch-lista, .sk-lista');
+    if (lista) {
       if (e.deltaY > 0 && lista.scrollTop + lista.clientHeight < lista.scrollHeight - 1) return;
       if (e.deltaY < 0 && lista.scrollTop > 0) return;
     }
@@ -560,7 +572,8 @@
     clearTimeout(kolko.t);
     kolko.t = setTimeout(function () { kolko.suma = 0; }, 200);
     if (Math.abs(kolko.suma) < 40) return;    // gładzik daje wiele małych kroków — sumujemy je
-    var cel = kolko.suma > 0 ? 1 : 0;
+    var d = dostepneStrony();
+    var cel = d[Math.max(0, Math.min(d.length - 1, d.indexOf(strona) + (kolko.suma > 0 ? 1 : -1)))];
     kolko.suma = 0;
     if (cel !== strona) { zmienStrone(cel); kolko.blokada = t + 450; }
   }, { passive: true });
@@ -715,7 +728,7 @@
       clearInterval(tPoUpuszczeniu);
       tPoUpuszczeniu = setInterval(function () {
         if (stan !== 'rozw') { clearInterval(tPoUpuszczeniu); return; }
-        if (wewnatrz(mysz.x, mysz.y)) poza = 0;
+        if (wewnatrz(mysz.x, mysz.y) || panelSzkro.zajety()) poza = 0;   // nie zwijamy w trakcie rozmowy
         else if ((poza += 250) >= 1500) { clearInterval(tPoUpuszczeniu); zwin(); }
       }, 250);
     }
@@ -1498,6 +1511,17 @@
       if (stan === 'akt' && performance.now() - ofertaOd >= OCHRONA_PRZED_KLIKIEM_MS) wybierzOferte(para[1]);
     });
   });
+
+  /* ====================== asystent SZkrO ====================== */
+
+  // skrót Ctrl+Shift+Spacja: rozwiń na stronie SZkrO (albo przejdź na nią) i ustaw kursor w polu
+  api.naSzkroOtworz(function () {
+    if (!ustawienia.moduly.szkro || sV.cel !== 1) return;
+    if (!rozwinieta) rozwin(2);
+    else if (strona !== 2) zmienStrone(2);
+    else { api.ustawRozwiniecie(true); panelSzkro.otwarto(); }
+  });
+  api.naSzkroMinutnik(function (minuty) { startTimer(M.ogranicz(minuty)); });
 
   /* ====================== start ====================== */
 

@@ -445,6 +445,34 @@ body.notch .rozw.pasek { top: 1px; padding-top: 0; }
 .sch-plik.nowy { animation: sch-nowy .5s var(--przejscie-wej); }
 @keyframes sch-nowy { from { opacity: 0; transform: scale(.6); } }
 
+/* ===================== asystent SZkrO ===================== */
+.sk-naglowek { display: flex; align-items: center; gap: 8px; }
+.sk-ikona { width: 18px; height: 18px; color: var(--fiolet); flex: none; }
+.sk-naglowek strong { flex: none; font-size: 14.5px; font-weight: 600; }
+.sk-stan { flex: 1; min-width: 0; text-align: right; font-size: 12px; line-height: 1.3; color: var(--szary); overflow-wrap: anywhere; }
+.sk-lista {
+  display: flex; flex-direction: column; gap: 10px;
+  max-height: 232px; overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .25) transparent;
+}
+.sk-lista:empty { display: none; }
+.sk-wymiana { flex: none; display: flex; flex-direction: column; gap: 5px; animation: sk-nowa .4s var(--przejscie-wej); }
+@keyframes sk-nowa { from { opacity: 0; transform: translateY(8px); } }
+.sk-lista p { margin: 0; font-size: 13px; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sk-ty { align-self: flex-end; max-width: 85%; padding: 6px 11px; border-radius: 14px; background: rgba(191, 90, 242, .28); }
+.sk-lista .sk-odp { padding: 0 2px; color: #f2f2f7; user-select: text; cursor: text; }
+.sk-lista .sk-odp:empty { display: none; }
+.sk-karta { display: flex; gap: 6px; }
+.sk-karta .chip { padding: 6px 14px; }
+.sk-karta .chip.glowny { background: var(--niebieski); }
+.sk-wpis input {
+  display: block; width: 100%; height: 34px; padding: 0 14px; border: 1px solid transparent; border-radius: 17px; outline: none;
+  background: rgba(255, 255, 255, .1); color: #fff; font: inherit; font-size: 13.5px; user-select: text;
+}
+.sk-wpis input:focus { border-color: rgba(191, 90, 242, .7); }
+.sk-wpis input::placeholder { color: var(--szary); }
+
 @media (prefers-reduced-motion: reduce) {
+  .sk-wymiana { animation: none; }
   .rozw.upuszczanie .sch-upusc .sch-strzalka, .sch-plik.nowy, .minutnik.edycja .m-edytor { animation: none; }
 }

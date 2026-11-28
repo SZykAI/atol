@@ -8,9 +8,10 @@
  *    uruchomienia drugiej kopii i z menu w zasobniku.
  *
  * Tu są też: zasobnik, autostart, zapis ustawień, schowek na pliki, odczyt baterii / głośności / procesora,
- * monitor zdarzeń (powiadomienia) i proces pomocnika (multimedia + wykrywanie pełnego ekranu).
+ * monitor zdarzeń (powiadomienia), proces pomocnika (multimedia + wykrywanie pełnego ekranu)
+ * i asystent SZkrO (lokalny model, lib/szkro/).
  */
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, shell } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, shell, globalShortcut } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const readline = require('readline');
@@ -30,6 +31,10 @@ const { utworzTeksty } = require('./lib/tekst');
 const MINUTNIK = require('./lib/minutnik');
 const EKRAN = require('./lib/ekran');
 const OKLADKI = require('./lib/okladki');
+const SZKRO_SILNIK = require('./lib/szkro/silnik');
+const SZKRO_ASYSTENT = require('./lib/szkro/asystent');
+const SZKRO_PAMIEC = require('./lib/szkro/pamiec');
+const SZKRO_KOMPUTER = require('./lib/szkro/komputer');
 
 // ---------- stałe ----------
 const SZEROKOSC_OKNA_WYSPY = 680;   // okno jest stałe i większe niż pastylka — zmienia się tylko pastylka (CSS)
@@ -39,6 +44,7 @@ const MONITOR_CO_MS = 1000;         // co ile sprawdzamy baterię / głośność
 const MEDIA_PAUZA_POKAZUJ_MS = 30000; // po pauzie wyspa jeszcze tyle pokazuje utwór (żeby dało się wznowić)
 const CZAS_ANIMACJI_UKRYCIA_MS = 520; // tyle czeka proces główny, zanim naprawdę schowa okno po animacji
 const AUTOSTART = { name: MARKA.AUTOSTART, args: ['--autostart'] };
+const SKROT_SZKRO = 'Control+Shift+Space';
 const DEBUG = !!process.env.WYSPA_DEBUG;
 
 const dbg = (...a) => { if (DEBUG) console.log('[atol]', ...a); };
@@ -125,6 +131,7 @@ function zastosujUstawienia() {
   if (!ustawienia.moduly.muzyka) ustawMedia(null);
   odswiezTekst(true);                      // przełącznik tekstu: pobierz od razu albo wyczyść
   wyslijOferte();                          // przełącznik „Aktualizacja gotowa”
+  odswiezSzkro();                          // skrót klawiszowy; wyłączony moduł zamyka model
 }
 
 /* ===================== schowek na pliki ===================== */
@@ -413,6 +420,7 @@ function uruchomWyspe() {
 // Aplikacja dalej działa (zasobnik, ustawienia), więc wyspę można włączyć ponownie.
 function wylaczWyspe(potem) {
   ekranMuzyki.zamknij(true);
+  silnikSzkro.zatrzymaj();
   zatrzymajMonitor();
   zatrzymajPomocnika();
   const okno = oknoWyspa;
@@ -627,6 +635,8 @@ let ostatniaMedia = null;          // ostatni stan wysłany do wyspy (null = nic
 let ostatniaOkladka = null;        // okładka przychodzi raz na utwór — pamiętamy ją (np. dla resetu wyspy)
 const filtrGrania = utworzFiltrGrania();   // odsiewa chwilowe, nieaktualne „gra / pauza” z systemu
 const filtrPozycji = utworzFiltrPozycji(); // po przewinięciu odsiewa jeszcze starą pozycję z systemu
+let czasMedii = 0;                 // kiedy przyszła ostatniaMedia (do wyliczenia bieżącej pozycji)
+let mediaSystemu = null;           // utwór w systemie, także wstrzymany tak długo, że wyspa już go schowała
 
 function sciezkaSkryptu(nazwa) {
   // PowerShell nie odczyta pliku z archiwum asar, więc skrypty są "rozpakowane" obok
@@ -635,6 +645,7 @@ function sciezkaSkryptu(nazwa) {
 
 function ustawMedia(stan) {
   ostatniaMedia = stan;
+  czasMedii = Date.now();
   doWyspy('wyspa:media', stan);
   ekranMuzyki.wyslij('ekran:media', stan);
   odswiezPoziom();
@@ -704,13 +715,17 @@ function odswiezTekst(odRazu) {
 function przetworzMedia(s) {
   if (!ustawienia.moduly.muzyka) return;
   if (s.okladkaBlad) dbg('okładka:', s.okladkaBlad);
-  if (!s.aktywna) { filtrGrania.wyczysc(); filtrPozycji.wyczysc(); if (ostatniaMedia) ustawMedia(null); return; }
+  if (!s.aktywna) { mediaSystemu = null; filtrGrania.wyczysc(); filtrPozycji.wyczysc(); if (ostatniaMedia) ustawMedia(null); return; }
 
   const gra = filtrGrania.odczyt(s.klucz, !!s.gra, Date.now());
   if (gra) ostatnioGralo = Date.now();
   // pokazujemy, gdy gra; po pauzie jeszcze przez chwilę (żeby dało się wznowić z wyspy);
   // na otwartym ekranie muzyki wstrzymany utwór zostaje bez limitu czasu
   const pokazuj = gra || ekranMuzyki.otwarty() || (Date.now() - ostatnioGralo < MEDIA_PAUZA_POKAZUJ_MS);
+  mediaSystemu = {
+    klucz: s.klucz, gra, dlugosc: s.dlugosc || 0, pozycja: s.pozycja || 0,
+    poprzedni: !!s.poprzedni, nastepny: !!s.nastepny, przewijanie: !!s.przewijanie
+  };
   if (!pokazuj) { if (ostatniaMedia) ustawMedia(null); return; }
 
   if (!ostatniaMedia || ostatniaMedia.klucz !== s.klucz) ostatniaOkladka = null;
@@ -785,6 +800,7 @@ function uruchomPomocnika() {
   proces.on('exit', (kod) => {
     if (pomocnik === proces) pomocnik = null;
     zPomocnika = { bateria: undefined, glosnosc: undefined };   // pętla wraca do zapasowych odczytów
+    mediaSystemu = null;
     ustawMedia(null);
     ustawPelnyEkran(false);
     if (pomocnikStop || koniecAplikacji) return;
@@ -804,6 +820,7 @@ function zatrzymajPomocnika() {
   const p = pomocnik;
   pomocnik = null;
   zPomocnika = { bateria: undefined, glosnosc: undefined };
+  mediaSystemu = null;
   ustawMedia(null);
   pelnyEkran = false;        // po cichu: wyspa i tak jest właśnie wyłączana albo restartowana
   if (p) {
@@ -832,6 +849,7 @@ ipcMain.on('wyspa:rozwiniecie', (_e, rozwinieta) => {
     // Rozwinięta wyspa bierze fokus: wtedy klik gdziekolwiek indziej daje zdarzenie "blur" i ją zwija.
     oknoWyspa.setFocusable(true);
     oknoWyspa.focus();
+    if (ustawienia.moduly.szkro) oknoWyspa.webContents.focus();    // klawiatura do pola SZkrO
     if (schowek.length) wyslijSchowek();     // plik mógł zostać w międzyczasie usunięty / przeniesiony
     if (ustawienia.moduly.procesor) {
       odczytajProcesor().then((c) => { ostatnieDane = { ...ostatnieDane, procesor: c }; doWyspy('wyspa:dane', ostatnieDane); });
@@ -841,22 +859,28 @@ ipcMain.on('wyspa:rozwiniecie', (_e, rozwinieta) => {
   }
 });
 
-ipcMain.on('wyspa:media-komenda', (_e, komenda) => {
+function komendaMedia(komenda) {
   if (!DOZWOLONE_KOMENDY_MEDIA.has(komenda)) return;
   dbg('komenda media:', komenda);
   if (komenda === 'toggle') filtrGrania.klikniecie(Date.now());
   wyslijDoPomocnika(komenda);
-});
+}
+ipcMain.on('wyspa:media-komenda', (_e, komenda) => komendaMedia(komenda));
 
 // Przewinięcie: klucz = utwór, na którego pasku użytkownik puścił mysz (inny już gra → nic nie robimy)
 ipcMain.on('wyspa:media-przewin', (_e, sekundy, klucz) => {
-  const m = ostatniaMedia;
-  if (!m || m.klucz !== klucz || !moznaPrzewinac(sekundy, m)) return;
+  if (ostatniaMedia && ostatniaMedia.klucz === klucz) przewinMedia(sekundy);
+});
+
+function przewinMedia(sekundy) {
+  const m = ostatniaMedia || mediaSystemu;
+  if (!m || !moznaPrzewinac(sekundy, m)) return false;
   dbg('przewinięcie:', sekundy.toFixed(3));
   filtrPozycji.przewiniecie(m.klucz, sekundy, Date.now());
   wyslijDoPomocnika('seek ' + sekundy.toFixed(3));
-  ustawMedia({ ...m, pozycja: sekundy });      // od razu nowa pozycja (także po przeładowaniu wyspy)
-});
+  if (ostatniaMedia) ustawMedia({ ...m, pozycja: sekundy });   // od razu nowa pozycja (także po przeładowaniu wyspy)
+  return true;
+}
 
 // ignoruj = true → kliknięcia przechodzą do aplikacji pod spodem; false → pastylka je przechwytuje
 ipcMain.on('wyspa:ignoruj-mysz', (_e, ignoruj) => {
@@ -923,6 +947,84 @@ ipcMain.on('wyspa:schowek-przeciagnij', (e, sciezka) => {
   if (!ikona.isEmpty()) ikona = ikona.resize({ width: 48 });
   e.sender.startDrag({ file: sciezka, icon: ikona });
 });
+
+/* ============================ asystent SZkrO ============================ */
+// Lokalny model (llama.cpp). Startuje dopiero po otwarciu panelu SZkrO — nigdy razem z Atolem.
+
+const silnikSzkro = SZKRO_SILNIK.utworz({
+  folder: () => SZKRO_SILNIK.folderModelu({
+    ustawiony: ustawienia.szkro.folder, spakowana: app.isPackaged,
+    folderAplikacji: app.getAppPath(), localAppData: process.env.LOCALAPPDATA
+  }),
+  dbg: (...a) => dbg(...a)
+});
+
+// To, co asystent może zrobić na komputerze: system (komputer.js) + minutnik i muzyka stąd.
+const komputerSzkro = {
+  ...SZKRO_KOMPUTER.utworz({ shell, loudness, odczytajGlosnosc }),
+  // minutnik liczy wyspa — ten sam co ręczny; zwraca true, gdy trzeba było włączyć moduł
+  minutnik(minuty) {
+    if (!zyje(oknoWyspa)) throw SZKRO_SILNIK.blad('Wyspa jest wyłączona.');
+    const wlaczyc = !ustawienia.moduly.timer;     // bez modułu nie dałoby się go zatrzymać
+    if (wlaczyc) {
+      ustawienia.moduly.timer = true;
+      zapiszUstawienia();
+      zastosujUstawienia();
+    }
+    doWyspy('wyspa:szkro-minutnik', minuty);
+    return wlaczyc;
+  },
+  muzykaWlaczona: () => ustawienia.moduly.muzyka,
+  media() {
+    const m = ostatniaMedia || mediaSystemu;
+    if (!m) return null;
+    const uplynelo = ostatniaMedia && m.gra ? (Date.now() - czasMedii) / 1000 : 0;
+    const pozycja = (m.pozycja || 0) + uplynelo;
+    return { ...m, pozycja: m.dlugosc > 0 ? Math.min(m.dlugosc, pozycja) : pozycja };
+  },
+  mediaKomenda: komendaMedia,
+  mediaPrzewin: przewinMedia
+};
+
+const asystentSzkro = SZKRO_ASYSTENT.utworz({
+  silnik: silnikSzkro,
+  pamiec: SZKRO_PAMIEC.utworz({ plik: () => path.join(app.getPath('userData'), 'szkro-pamiec.json'), dbg: (...a) => dbg(...a) }),
+  komputer: komputerSzkro,
+  doOkna: (z) => doWyspy('wyspa:szkro', z),
+  dbg: (...a) => dbg(...a)
+});
+
+// jedna droga dla okna wyspy i dla haka testowego
+function szkroWyslij(tekst) {
+  if (!ustawienia.moduly.szkro) return Promise.resolve(null);
+  return asystentSzkro.wyslij(tekst);
+}
+
+// Skrót Ctrl+Shift+Spacja: wyspa rozwija się na stronie SZkrO z kursorem w polu.
+function otworzSzkro() {
+  if (!ustawienia.moduly.szkro || !zyje(oknoWyspa) || wyspaSchowana()) return;
+  oknoWyspa.setFocusable(true);
+  oknoWyspa.focus();               // od razu — Windows daje fokus tylko tuż po naciśnięciu skrótu
+  doWyspy('wyspa:szkro-otworz');
+}
+
+// Skrót jest zarejestrowany tylko przy włączonym module; wyłączenie zamyka model i czyści rozmowę.
+function odswiezSzkro() {
+  const wlaczony = !!ustawienia.moduly.szkro;
+  const jest = globalShortcut.isRegistered(SKROT_SZKRO);
+  if (wlaczony && !jest) {
+    if (!globalShortcut.register(SKROT_SZKRO, otworzSzkro)) dbg('skrót SZkrO zajęty przez inny program');
+  } else if (!wlaczony) {
+    if (jest) globalShortcut.unregister(SKROT_SZKRO);
+    silnikSzkro.zatrzymaj();
+    asystentSzkro.wyczysc();
+  }
+}
+
+const odSzkro = (e) => zyje(oknoWyspa) && e.sender === oknoWyspa.webContents && ustawienia.moduly.szkro;
+ipcMain.handle('szkro:obudz', (e) => (odSzkro(e) ? asystentSzkro.obudz() : null));
+ipcMain.handle('szkro:wyslij', (e, tekst) => (odSzkro(e) ? szkroWyslij(tekst) : null));
+ipcMain.handle('szkro:decyzja', (e, id, tak) => (odSzkro(e) ? asystentSzkro.decyzja(id, tak === true) : null));
 
 /* ========================== IPC: ustawienia ========================== */
 
@@ -992,6 +1094,7 @@ app.whenReady().then(() => {
   odczytajProcesor();          // "rozgrzewka": pierwszy odczyt CPU jest niedokładny
   utworzTacke();
   uruchomWyspe();
+  odswiezSzkro();
   aktualizator.zastosuj();
   if (!uruchomionoZAutostartu) otworzUstawienia();
 
@@ -1005,6 +1108,7 @@ app.whenReady().then(() => {
       ekran: (ksztalt) => ekranMuzyki.otworz(ksztalt),
       oknoEkranu: () => ekranMuzyki.okno(),
       dane: (d) => { ostatnieDane = d; doWyspy('wyspa:dane', d); },
+      szkro: (tekst) => szkroWyslij(tekst),                     // → { akcja, odpowiedz } (null = moduł wyłączony)
       pelny: (v) => ustawPelnyEkran(!!v),
       pomocnik: (obiekt) => przetworzLiniePomocnika(JSON.stringify(obiekt)),   // udaje linię z pomocnika
       ustawienia: () => JSON.parse(JSON.stringify(ustawienia)),
@@ -1027,10 +1131,13 @@ app.whenReady().then(() => {
 
 app.on('before-quit', () => {
   koniecAplikacji = true;
+  silnikSzkro.zatrzymaj();
   ekranMuzyki.zamknij(true);
   zatrzymajMonitor();
   zatrzymajPomocnika();
 });
+
+app.on('will-quit', () => { if (app.isReady()) globalShortcut.unregisterAll(); });
 
 // Wyspa działa w tle z ikoną w zasobniku: zamknięcie okien nie kończy aplikacji.
 // Kończy ją tylko "Zakończ" w zasobniku.
