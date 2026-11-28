@@ -139,11 +139,13 @@
         <div class="sk-naglowek" data-a>
           <span class="sk-ikona" data-ikona="iskra"></span>
           <strong>SZkrO</strong>
-          <span class="sk-stan" id="sk-stan" aria-live="polite"></span>
+          <!-- czerwona kropka świeci zawsze, gdy mikrofon jest otwarty -->
+          <span class="sk-stan"><i class="sk-kropka" id="sk-kropka" hidden></i><span id="sk-stan" aria-live="polite"></span></span>
         </div>
         <div class="sk-lista" id="sk-lista" data-a></div>
         <div class="sk-wpis" data-a>
-          <input type="text" id="sk-pole" maxlength="500" placeholder="Napisz do SZkrO…" aria-label="Wiadomość do SZkrO" autocomplete="off" spellcheck="false">
+          <input type="text" id="sk-pole" maxlength="500" placeholder="Kliknij mikrofon, żeby mówić" aria-label="Wiadomość do SZkrO" autocomplete="off" spellcheck="false">
+          <button type="button" class="sk-mik" id="sk-mik" aria-label="Mów do SZkrO" title="Kliknij, żeby mówić; kliknij ponownie, żeby wysłać" aria-pressed="false" data-ikona="mikrofon"></button>
         </div>
        </div>
 
@@ -174,6 +176,9 @@
   <script src="../lib/linie.js"></script>
   <script src="kolor.js"></script>
   <script src="dzwiek.js"></script>
+  <script src="../lib/szkro/wav.js"></script>
+  <script src="../lib/szkro/klawisze.js"></script>
+  <script src="szkro-mowa.js"></script>
   <script src="szkro-panel.js"></script>
   <script src="wyspa.js"></script>
 </body>

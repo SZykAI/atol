@@ -293,7 +293,7 @@
   function zmienStyl(s) {
     if (s === styl) return;
     if (sV.cel === 1) {
-      zwin();
+      zwin(true);
       sV.ustaw(0, P.schowaj);
       setTimeout(function () { zastosujStyl(s); sV.x = 0; sV.v = 0; zastosujWidocznosc(P.pokaz); }, 380);
     } else {
@@ -407,8 +407,13 @@
     budz();
   }
 
-  function zwin() {
-    if (!rozwinieta) return;
+  // wymuszone (Esc, pełny ekran, wyłączenie): nagrywanie się przerywa, dźwięk przepada, SZkrO milknie.
+  // Zwykłe zwinięcie (klik obok) w trakcie nagrywania nic nie robi — wskaźnik mikrofonu musi być widoczny.
+  var zwinietoSzkro = -1e9;            // kiedy ostatnio zwinęliśmy stronę SZkrO
+  function zwin(wymuszone) {
+    if (wymuszone) panelSzkro.przerwij();
+    if (!rozwinieta || panelSzkro.nagrywa()) return;
+    if (strona === 2) zwinietoSzkro = performance.now();
     rozwinieta = false;
     panelSzkro.zostaw();
     aktualizujStan();
@@ -448,8 +453,8 @@
   });
 
   // Klik poza rozwiniętą wyspą (okno straciło fokus) albo Esc → zwiń
-  api.naZwin(zwin);
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') zwin(); });
+  api.naZwin(function () { zwin(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') zwin(true); });
 
   // Wysokość rozwiniętej karty wynika z treści (moduły, karta muzyki)
   if (window.ResizeObserver) {
@@ -469,7 +474,10 @@
   var stronaGlowna = $('strona-glowna'), stronaSchowek = $('strona-schowek'), stronaSzkro = $('strona-szkro');
   var STRONY = [stronaGlowna, stronaSchowek, stronaSzkro];
   var kropki = document.querySelectorAll('#kropki i');
-  var panelSzkro = window.AtolSzkro.utworz(api);
+  // po nagraniu wyspa znów bierze fokus (klik obok w jego trakcie ją „odfokusował”)
+  var panelSzkro = window.AtolSzkro.utworz(api, function () {
+    if (rozwinieta && !document.hasFocus()) api.ustawRozwiniecie(true);
+  });
 
   function stronaEl(n) { return STRONY[n]; }
   function dozwolona(n) {
@@ -526,6 +534,7 @@
 
   function zmienStrone(n) {
     if (stan !== 'rozw' || n === strona || !dozwolona(n)) return;
+    if (n !== 2 && panelSzkro.nagrywa()) return;      // wskaźnik mikrofonu zostaje na ekranie
     wrocNaGlowna = false;                     // stronę wybrał użytkownik
     strona = n;
     odswiezKropki();
@@ -743,7 +752,7 @@
 
   function zastosujWidocznosc(p) {
     var cel = widocznaSystem ? 1 : 0;
-    if (cel === 0) { ustawPrzechwytywanie(false); zwin(); }
+    if (cel === 0) { ustawPrzechwytywanie(false); zwin(true); }
     if (sV.cel !== cel) sV.ustaw(cel, p);
   }
 
@@ -813,6 +822,7 @@
       if (WARSTWY[stan]) animujWyjscie(WARSTWY[stan], 110);
     } else if (etap === 'ukryj') {               // ekran już przykrywa to miejsce — znikamy od razu
       ustawPrzechwytywanie(false);
+      panelSzkro.przerwij();
       rozwinieta = false;
       widocznaSystem = false;
       sV.cel = 0; sV.dociagnij();
@@ -1247,6 +1257,7 @@
   function naUstawienia(u) {
     if (!u || !u.moduly) return;
     ustawienia = u;
+    panelSzkro.ustawienia(u);
     zmienStyl(u.wyglad && u.wyglad.styl === 'notch' ? 'notch' : 'pastylka');
     // własny czas minutnika (nie nadpisuj, gdy właśnie ustawiany i jeszcze niezapisany)
     if (!tZapisuWlasnego) wlasnyMin = M.ogranicz(u.minutnik && u.minutnik.wlasny);
@@ -1514,12 +1525,26 @@
 
   /* ====================== asystent SZkrO ====================== */
 
-  // skrót Ctrl+Shift+Spacja: rozwiń na stronie SZkrO (albo przejdź na nią) i ustaw kursor w polu
-  api.naSzkroOtworz(function () {
+  // Własny klawisz / przycisk i Ctrl+Shift+Spacja. Stuknięcie: panel do pisania (otwarty → zwiń).
+  // Przytrzymanie: panel i nagrywanie; puszczenie wysyła.
+  api.naSzkroKlawisz(function (co) {
+    if (co === 'puszczenie') { panelSzkro.koniecMowienia(); return; }
+    if (co === 'anuluj') { panelSzkro.anulujMowienie(); return; }
     if (!ustawienia.moduly.szkro || sV.cel !== 1) return;
-    if (!rozwinieta) rozwin(2);
-    else if (strona !== 2) zmienStrone(2);
-    else { api.ustawRozwiniecie(true); panelSzkro.otwarto(); }
+    if (co === 'przytrzymanie') {
+      if (!rozwinieta) rozwin(2);
+      else if (strona !== 2 || wyswietlona !== 2) {   // od razu, bez przejścia: wskaźnik ma być widoczny
+        wrocNaGlowna = false;
+        pokazStrone(2);
+        aktualizujStan();
+      } else api.ustawRozwiniecie(true);
+      panelSzkro.zacznijMowic();
+    } else if (panelSzkro.nagrywa()) panelSzkro.koniecMowienia();
+    else if (rozwinieta && strona === 2) zwin();
+    else if (rozwinieta) zmienStrone(2);
+    // środkowy przycisk „obok” sam zwinął panel chwilę wcześniej — nie otwieraj go z powrotem
+    else if (performance.now() - zwinietoSzkro > 700) rozwin(2);
+    else api.ustawRozwiniecie(false);                 // oddaj fokus wzięty przez proces główny
   });
   api.naSzkroMinutnik(function (minuty) { startTimer(M.ogranicz(minuty)); });
 

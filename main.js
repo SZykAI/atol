@@ -11,7 +11,7 @@
  * monitor zdarzeń (powiadomienia), proces pomocnika (multimedia + wykrywanie pełnego ekranu)
  * i asystent SZkrO (lokalny model, lib/szkro/).
  */
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, shell, globalShortcut } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, shell, globalShortcut, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const readline = require('readline');
@@ -35,6 +35,9 @@ const SZKRO_SILNIK = require('./lib/szkro/silnik');
 const SZKRO_ASYSTENT = require('./lib/szkro/asystent');
 const SZKRO_PAMIEC = require('./lib/szkro/pamiec');
 const SZKRO_KOMPUTER = require('./lib/szkro/komputer');
+const SZKRO_MOWA = require('./lib/szkro/mowa');
+const SZKRO_KLAWISZE = require('./lib/szkro/klawisze');
+const SZKRO_STRAZNIK = require('./lib/szkro/straznik');
 
 // ---------- stałe ----------
 const SZEROKOSC_OKNA_WYSPY = 680;   // okno jest stałe i większe niż pastylka — zmienia się tylko pastylka (CSS)
@@ -131,7 +134,7 @@ function zastosujUstawienia() {
   if (!ustawienia.moduly.muzyka) ustawMedia(null);
   odswiezTekst(true);                      // przełącznik tekstu: pobierz od razu albo wyczyść
   wyslijOferte();                          // przełącznik „Aktualizacja gotowa”
-  odswiezSzkro();                          // skrót klawiszowy; wyłączony moduł zamyka model
+  odswiezSzkro();                          // skrót i klawisz; wyłączony moduł zamyka model
 }
 
 /* ===================== schowek na pliki ===================== */
@@ -414,6 +417,7 @@ function uruchomWyspe() {
   tStartuPomocnika = setTimeout(uruchomPomocnika, 900);
   odswiezTacke();
   doUstawien('panel:stan', stanPanelu());
+  odswiezSzkro();
 }
 
 // Wyłączenie: animacja schowania, potem zamknięcie okna i zatrzymanie pracy w tle.
@@ -421,6 +425,8 @@ function uruchomWyspe() {
 function wylaczWyspe(potem) {
   ekranMuzyki.zamknij(true);
   silnikSzkro.zatrzymaj();
+  mowaSzkro.zatrzymaj();
+  straznikKlawisza.zatrzymaj();
   zatrzymajMonitor();
   zatrzymajPomocnika();
   const okno = oknoWyspa;
@@ -475,7 +481,10 @@ function otworzUstawienia() {
   oknoUstawien.loadFile(path.join(__dirname, 'okna', 'ustawienia.html'));
   oknoUstawien.once('ready-to-show', () => { oknoUstawien.show(); oknoUstawien.focus(); });
   // zamknięcie ustawień nie kończy aplikacji — wyspa działa dalej w tle
-  oknoUstawien.on('closed', () => { oknoUstawien = null; });
+  oknoUstawien.on('closed', () => {
+    oknoUstawien = null;
+    if (lapanieKlawisza) { lapanieKlawisza = false; odswiezSzkro(); }
+  });
 }
 
 function stanPanelu() {
@@ -484,6 +493,7 @@ function stanPanelu() {
     ustawienia,
     autostart: czyAutostart(),                 // null = niedostępny (uruchomiono z kodu, nie z instalacji)
     wyspaDziala: zyje(oknoWyspa),
+    klawiszBlad: straznikKlawisza.blad(),
     wersja: app.getVersion(),
     nazwa: MARKA.NAZWA,
     studio: MARKA.STUDIO
@@ -854,7 +864,7 @@ ipcMain.on('wyspa:rozwiniecie', (_e, rozwinieta) => {
     if (ustawienia.moduly.procesor) {
       odczytajProcesor().then((c) => { ostatnieDane = { ...ostatnieDane, procesor: c }; doWyspy('wyspa:dane', ostatnieDane); });
     }
-  } else if (byla) {
+  } else if (byla || oknoWyspa.isFocusable()) {    // isFocusable: skrót mógł dać fokus, choć panel się nie otworzył
     oknoWyspa.setFocusable(false);
   }
 });
@@ -951,12 +961,14 @@ ipcMain.on('wyspa:schowek-przeciagnij', (e, sciezka) => {
 /* ============================ asystent SZkrO ============================ */
 // Lokalny model (llama.cpp). Startuje dopiero po otwarciu panelu SZkrO — nigdy razem z Atolem.
 
-const silnikSzkro = SZKRO_SILNIK.utworz({
-  folder: () => SZKRO_SILNIK.folderModelu({
-    ustawiony: ustawienia.szkro.folder, spakowana: app.isPackaged,
-    folderAplikacji: app.getAppPath(), localAppData: process.env.LOCALAPPDATA
-  }),
-  dbg: (...a) => dbg(...a)
+const folderSzkro = () => SZKRO_SILNIK.folderModelu({
+  ustawiony: ustawienia.szkro.folder, spakowana: app.isPackaged,
+  folderAplikacji: app.getAppPath(), localAppData: process.env.LOCALAPPDATA
+});
+const silnikSzkro = SZKRO_SILNIK.utworz({ folder: folderSzkro, dbg: (...a) => dbg(...a) });
+// mowa → tekst (whisper.cpp); nagranie leży w pliku tymczasowym tylko na czas rozpoznawania
+const mowaSzkro = SZKRO_MOWA.utworz({
+  folder: folderSzkro, folderTemp: () => path.join(app.getPath('temp'), 'Atol-SZkrO'), dbg: (...a) => dbg(...a)
 });
 
 // To, co asystent może zrobić na komputerze: system (komputer.js) + minutnik i muzyka stąd.
@@ -1000,23 +1012,43 @@ function szkroWyslij(tekst) {
   return asystentSzkro.wyslij(tekst);
 }
 
-// Skrót Ctrl+Shift+Spacja: wyspa rozwija się na stronie SZkrO z kursorem w polu.
-function otworzSzkro() {
+// 'stukniecie' (także Ctrl+Shift+Spacja): panel SZkrO do pisania, a gdy otwarty — zwinięcie.
+// 'przytrzymanie': panel i nagrywanie. O tym, co jest otwarte, decyduje wyspa.
+function otworzSzkro(rodzaj) {
   if (!ustawienia.moduly.szkro || !zyje(oknoWyspa) || wyspaSchowana()) return;
   oknoWyspa.setFocusable(true);
   oknoWyspa.focus();               // od razu — Windows daje fokus tylko tuż po naciśnięciu skrótu
-  doWyspy('wyspa:szkro-otworz');
+  doWyspy('wyspa:szkro-klawisz', rodzaj);
 }
 
-// Skrót jest zarejestrowany tylko przy włączonym module; wyłączenie zamyka model i czyści rozmowę.
+/* ----- własny klawisz lub przycisk myszy (skrypty/klawisz.ps1) ----- */
+let lapanieKlawisza = false;       // okno ustawień właśnie łapie nowy klawisz — wtedy nie pilnujemy
+const przyciskSzkro = SZKRO_KLAWISZE.utworzPrzycisk({
+  stukniecie: () => otworzSzkro('stukniecie'),
+  przytrzymanie: () => otworzSzkro('przytrzymanie'),
+  puszczenie: () => doWyspy('wyspa:szkro-klawisz', 'puszczenie'),
+  anulowanie: () => doWyspy('wyspa:szkro-klawisz', 'anuluj')
+});
+const straznikKlawisza = SZKRO_STRAZNIK.utworz({
+  skrypt: () => sciezkaSkryptu('klawisz.ps1'),
+  naZmiane: (co) => przyciskSzkro[co](),
+  naPrzerwanie: () => przyciskSzkro.anuluj(),
+  naBlad: () => doUstawien('panel:stan', stanPanelu()),
+  dbg: (...a) => dbg(...a)
+});
+
+// Skrót i klawisz działają tylko przy włączonym module; wyłączenie zamyka model i czyści rozmowę.
 function odswiezSzkro() {
+  if (koniecAplikacji) return;
+  straznikKlawisza.ustaw(ustawienia.moduly.szkro && zyje(oknoWyspa) && !lapanieKlawisza ? ustawienia.szkro.klawisz : 0);
   const wlaczony = !!ustawienia.moduly.szkro;
   const jest = globalShortcut.isRegistered(SKROT_SZKRO);
   if (wlaczony && !jest) {
-    if (!globalShortcut.register(SKROT_SZKRO, otworzSzkro)) dbg('skrót SZkrO zajęty przez inny program');
+    if (!globalShortcut.register(SKROT_SZKRO, () => otworzSzkro('stukniecie'))) dbg('skrót SZkrO zajęty przez inny program');
   } else if (!wlaczony) {
     if (jest) globalShortcut.unregister(SKROT_SZKRO);
     silnikSzkro.zatrzymaj();
+    mowaSzkro.zatrzymaj();
     asystentSzkro.wyczysc();
   }
 }
@@ -1025,6 +1057,24 @@ const odSzkro = (e) => zyje(oknoWyspa) && e.sender === oknoWyspa.webContents && 
 ipcMain.handle('szkro:obudz', (e) => (odSzkro(e) ? asystentSzkro.obudz() : null));
 ipcMain.handle('szkro:wyslij', (e, tekst) => (odSzkro(e) ? szkroWyslij(tekst) : null));
 ipcMain.handle('szkro:decyzja', (e, id, tak) => (odSzkro(e) ? asystentSzkro.decyzja(id, tak === true) : null));
+ipcMain.handle('szkro:mowa', async (e, wav) => {
+  if (!odSzkro(e)) return null;
+  try { return await mowaSzkro.rozpoznaj(wav); }
+  catch (blad) {
+    dbg('mowa:', blad.message);
+    return { blad: blad.czytelny ? blad.message : 'Nie udało się rozpoznać mowy.' };
+  }
+});
+
+// Mikrofon dostaje tylko okno wyspy (przy włączonym SZkrO) i tylko dźwięk; inne uprawnienia bez zmian.
+function pilnujUprawnien() {
+  const zWyspy = (strona) => zyje(oknoWyspa) && strona === oknoWyspa.webContents && ustawienia.moduly.szkro;
+  session.defaultSession.setPermissionRequestHandler((strona, uprawnienie, odpowiedz, szczegoly) => {
+    odpowiedz(SZKRO_MOWA.wolno(uprawnienie, szczegoly && szczegoly.mediaTypes, zWyspy(strona)));
+  });
+  session.defaultSession.setPermissionCheckHandler((strona, uprawnienie, _adres, szczegoly) =>
+    SZKRO_MOWA.wolno(uprawnienie, [szczegoly && szczegoly.mediaType], zWyspy(strona)));
+}
 
 /* ========================== IPC: ustawienia ========================== */
 
@@ -1064,6 +1114,28 @@ ipcMain.on('panel:dzwiek-minutnika', (_e, wartosc) => {
   zastosujUstawienia();
 });
 
+// własny klawisz SZkrO: tylko z listy (0 = usuń)
+ipcMain.on('panel:szkro-klawisz', (_e, kod) => {
+  if (kod !== 0 && !SZKRO_KLAWISZE.dozwolony(kod)) return;
+  lapanieKlawisza = false;
+  straznikKlawisza.zatrzymaj();           // ten sam klawisz ustawiony ponownie = nowa próba
+  ustawienia.szkro.klawisz = kod;
+  zapiszUstawienia();
+  zastosujUstawienia();
+});
+
+ipcMain.on('panel:szkro-lapanie', (_e, trwa) => {
+  lapanieKlawisza = trwa === true;
+  odswiezSzkro();
+});
+
+ipcMain.on('panel:szkro-glos', (_e, wartosc) => {
+  if (typeof wartosc !== 'boolean') return;
+  ustawienia.szkro.glos = wartosc;
+  zapiszUstawienia();
+  zastosujUstawienia();
+});
+
 ipcMain.on('panel:aktualizacje', (_e, wartosc) => {
   if (typeof wartosc !== 'boolean') return;
   ustawienia.aktualizacje = wartosc;
@@ -1091,6 +1163,8 @@ app.whenReady().then(() => {
   przeniesStareAutostarty();
   autostartDomyslny();
   pilnujPolozenia();
+  pilnujUprawnien();
+  mowaSzkro.sprzatnij();       // resztki nagrań po awarii
   odczytajProcesor();          // "rozgrzewka": pierwszy odczyt CPU jest niedokładny
   utworzTacke();
   uruchomWyspe();
@@ -1132,6 +1206,8 @@ app.whenReady().then(() => {
 app.on('before-quit', () => {
   koniecAplikacji = true;
   silnikSzkro.zatrzymaj();
+  mowaSzkro.zatrzymaj();
+  straznikKlawisza.zatrzymaj();
   ekranMuzyki.zamknij(true);
   zatrzymajMonitor();
   zatrzymajPomocnika();

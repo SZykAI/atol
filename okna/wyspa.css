@@ -449,7 +449,22 @@ body.notch .rozw.pasek { top: 1px; padding-top: 0; }
 .sk-naglowek { display: flex; align-items: center; gap: 8px; }
 .sk-ikona { width: 18px; height: 18px; color: var(--fiolet); flex: none; }
 .sk-naglowek strong { flex: none; font-size: 14.5px; font-weight: 600; }
-.sk-stan { flex: 1; min-width: 0; text-align: right; font-size: 12px; line-height: 1.3; color: var(--szary); overflow-wrap: anywhere; }
+.sk-stan {
+  flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 6px;
+  text-align: right; font-size: 12px; line-height: 1.3; color: var(--szary); overflow-wrap: anywhere;
+}
+/* wskaźnik nagrywania — pulsuje zawsze (to informacja, nie ozdoba) */
+.sk-kropka { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--czerwony); animation: sk-puls 1s ease-in-out infinite; }
+@keyframes sk-puls { 50% { opacity: .35; transform: scale(.75); } }
+.sk-wpis { display: flex; align-items: center; gap: 6px; }
+.sk-mik {
+  flex: none; width: 34px; height: 34px; padding: 8px; border: 0; border-radius: 50%;
+  background: rgba(255, 255, 255, .1); color: #fff; cursor: pointer;
+  transition: background-color .15s, transform .2s var(--przejscie-wej);
+}
+.sk-mik:hover { background: rgba(255, 255, 255, .18); }
+.sk-mik:active { transform: scale(.86); }
+.sk-mik.nagrywa { background: var(--czerwony); }
 .sk-lista {
   display: flex; flex-direction: column; gap: 10px;
   max-height: 232px; overflow-y: auto; overscroll-behavior: contain;
@@ -466,7 +481,7 @@ body.notch .rozw.pasek { top: 1px; padding-top: 0; }
 .sk-karta .chip { padding: 6px 14px; }
 .sk-karta .chip.glowny { background: var(--niebieski); }
 .sk-wpis input {
-  display: block; width: 100%; height: 34px; padding: 0 14px; border: 1px solid transparent; border-radius: 17px; outline: none;
+  display: block; flex: 1; min-width: 0; height: 34px; padding: 0 14px; border: 1px solid transparent; border-radius: 17px; outline: none;
   background: rgba(255, 255, 255, .1); color: #fff; font: inherit; font-size: 13.5px; user-select: text;
 }
 .sk-wpis input:focus { border-color: rgba(191, 90, 242, .7); }

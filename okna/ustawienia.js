@@ -145,6 +145,86 @@
   wierszDzwieku.insertBefore(odsluch, wierszDzwieku.querySelector('.przelacznik'));
   $('powiadomienia').appendChild(wierszDzwieku);
 
+  /* ====================== opcje SZkrO ====================== */
+  // Własny klawisz: „Ustaw” łapie następne naciśnięcie w tym oknie (Esc anuluje).
+
+  var K = window.AtolKlawisze;
+  var ODMOWA = 'Tego nie można użyć. Dozwolone: F1–F24, boczne i środkowy przycisk myszy, prawy Ctrl, prawy Shift, ' +
+    'Pause, ScrollLock, Insert, klawisz Menu. Spróbuj jeszcze raz (Esc anuluje).';
+  var klawiszTeraz = 0, bladKlawisza = '', lapie = false;
+
+  var wierszKlawisza = wiersz({ nazwa: 'Klawisz lub przycisk SZkrO', ikona: 'iskra', kolor: 'fiolet' }, 'szkro-klawisz', function () {});
+  var opisKlawisza = wierszKlawisza.querySelector('.tekst span');
+  wierszKlawisza.querySelector('.przelacznik').remove();
+  function przyciskKlawisza(id, napis) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn';
+    b.id = id;
+    b.textContent = napis;
+    wierszKlawisza.appendChild(b);
+    return b;
+  }
+  var bUstaw = przyciskKlawisza('szkro-ustaw', 'Ustaw');
+  var bUsun = przyciskKlawisza('szkro-usun', 'Usuń');
+  $('szkro-opcje').appendChild(wierszKlawisza);
+  $('szkro-opcje').appendChild(wiersz(
+    { nazwa: 'Czytaj odpowiedzi na głos', opis: 'Polskim głosem Windows, przy obecnej głośności komputera', ikona: 'glosnik', kolor: 'fiolet' },
+    'szkro-glos', function (v) { api.ustawSzkroGlos(v); }));
+
+  function opiszKlawisz(komunikat) {
+    bUstaw.textContent = lapie ? 'Anuluj' : 'Ustaw';
+    bUsun.disabled = lapie || !klawiszTeraz;
+    opisKlawisza.textContent = lapie ? komunikat || 'Naciśnij klawisz lub przycisk myszy… (Esc anuluje)'
+      : (klawiszTeraz ? 'Ustawiony: ' + K.nazwa(klawiszTeraz) + '. ' : 'Nie ustawiony. ') +
+        'Stuknij, żeby pisać; przytrzymaj, żeby mówić. Klawisz nie jest blokowany dla innych programów ' +
+        '(np. boczny przycisk nadal cofa w przeglądarce).' + (bladKlawisza ? ' ' + bladKlawisza : '');
+  }
+
+  function zacznijLapac() {
+    lapie = true;
+    api.lapSzkroKlawisz(true);          // obecny klawisz przestaje na chwilę działać
+    opiszKlawisz();
+  }
+  function koniecLapania(kod) {
+    if (!lapie) return;
+    lapie = false;
+    if (kod) { klawiszTeraz = kod; api.ustawSzkroKlawisz(kod); }
+    else api.lapSzkroKlawisz(false);
+    opiszKlawisz();
+  }
+  function zlap(kod) {
+    if (kod) koniecLapania(kod);
+    else opiszKlawisz(ODMOWA);
+  }
+  function zatrzymaj(e) { e.preventDefault(); e.stopPropagation(); }
+
+  bUstaw.addEventListener('click', function () { if (lapie) koniecLapania(0); else zacznijLapac(); });
+  bUsun.addEventListener('click', function () { klawiszTeraz = 0; api.ustawSzkroKlawisz(0); opiszKlawisz(); });
+  window.addEventListener('keydown', function (e) {
+    if (!lapie) return;
+    zatrzymaj(e);
+    if (e.repeat) return;
+    if (e.code === 'Escape') koniecLapania(0);
+    else zlap(K.zKlawiatury(e.code));
+  }, true);
+  window.addEventListener('mousedown', function (e) {
+    if (!lapie || (e.button === 0 && e.target === bUstaw)) return;    // „Anuluj”
+    zatrzymaj(e);
+    var kod = K.zMyszy(e.button);
+    // po lewym przycisku zostajemy w łapaniu, żeby jego „click” niczego nie przełączył
+    zlap(kod);
+  }, true);
+  ['click', 'contextmenu'].forEach(function (typ) {
+    window.addEventListener(typ, function (e) { if (lapie && e.target !== bUstaw) zatrzymaj(e); }, true);
+  });
+  // spacja „klika” przycisk przy puszczeniu — w czasie łapania nie może go nacisnąć
+  window.addEventListener('keyup', function (e) { if (lapie) zatrzymaj(e); }, true);
+  // boczne przyciski nie mają w tym oknie „cofać”, a środkowy przewijać
+  window.addEventListener('mouseup', function (e) { if (e.button === 1 || e.button > 2) e.preventDefault(); }, true);
+  window.addEventListener('blur', function () { koniecLapania(0); });
+  opiszKlawisz();
+
   /* ====================== przyciski i przełączniki ====================== */
 
   $('autostart').addEventListener('click', function () {
@@ -253,6 +333,14 @@
     MODULY.forEach(function (m) { $('modul-' + m.klucz).setAttribute('aria-checked', String(!!u.moduly[m.klucz])); });
     POWIADOMIENIA.forEach(function (p) { $('pow-' + p.klucz).setAttribute('aria-checked', String(!!u.powiadomienia[p.klucz])); });
     $('dzwiek-minutnika').setAttribute('aria-checked', String(!u.minutnik || u.minutnik.dzwiek !== false));
+
+    var szkro = u.szkro || {};
+    if (!u.moduly.szkro) koniecLapania(0);
+    $('szkro-opcje').hidden = !u.moduly.szkro;
+    $('szkro-glos').setAttribute('aria-checked', String(!!szkro.glos));
+    klawiszTeraz = szkro.klawisz || 0;
+    bladKlawisza = s.klawiszBlad || '';
+    if (!lapie) opiszKlawisz();
   }
 
   api.naStan(pokaz);

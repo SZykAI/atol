@@ -51,7 +51,8 @@ contextBridge.exposeInMainWorld('wyspa', {
   szkroWyslij: (tekst) => ipcRenderer.invoke('szkro:wyslij', String(tekst)),       // → { akcja, odpowiedz, karta? }
   szkroDecyzja: (id, tak) => ipcRenderer.invoke('szkro:decyzja', Number(id), !!tak),   // przycisk na karcie
   naSzkro: nasluch('wyspa:szkro'),                           // { typ: 'stan' | 'fragment', tekst }
-  naSzkroOtworz: nasluch('wyspa:szkro-otworz'),              // skrót Ctrl+Alt+Spacja
+  szkroMowa: (wav) => ipcRenderer.invoke('szkro:mowa', wav),  // nagranie WAV → { tekst } | { blad }
+  naSzkroKlawisz: nasluch('wyspa:szkro-klawisz'),            // 'stukniecie' | 'przytrzymanie' | 'puszczenie' | 'anuluj'
   naSzkroMinutnik: nasluch('wyspa:szkro-minutnik')           // minuty
 });
 
@@ -79,5 +80,8 @@ contextBridge.exposeInMainWorld('panel', {
   ustawAktualizacje: (wartosc) => ipcRenderer.send('panel:aktualizacje', !!wartosc),
   ustawDzwiekMinutnika: (wartosc) => ipcRenderer.send('panel:dzwiek-minutnika', !!wartosc),
   aktualizuj: (akcja) => ipcRenderer.send('panel:aktualizuj', String(akcja)),   // 'sprawdz' | 'zainstaluj'
-  wyspa: (akcja) => ipcRenderer.send('panel:wyspa', String(akcja))
+  wyspa: (akcja) => ipcRenderer.send('panel:wyspa', String(akcja)),
+  ustawSzkroKlawisz: (kod) => ipcRenderer.send('panel:szkro-klawisz', Number(kod)),   // 0 = usuń
+  lapSzkroKlawisz: (trwa) => ipcRenderer.send('panel:szkro-lapanie', !!trwa),
+  ustawSzkroGlos: (wartosc) => ipcRenderer.send('panel:szkro-glos', !!wartosc)
 });
