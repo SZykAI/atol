@@ -11,7 +11,8 @@
  * monitor zdarzeń (powiadomienia), proces pomocnika (multimedia + wykrywanie pełnego ekranu)
  * i asystent SZkrO (lokalny model, lib/szkro/).
  */
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, shell, globalShortcut, session } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, shell, globalShortcut, session,
+  desktopCapturer } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const readline = require('readline');
@@ -21,6 +22,7 @@ const si = require('systeminformation');   // bateria i procesor
 const loudness = require('loudness');       // głośność systemowa w Windows
 const { utworzDetektor } = require('./lib/zdarzenia');
 const U = require('./lib/ustawienia');
+const KONF = require('./lib/konfigurator');
 const S = require('./lib/schowek');
 const MARKA = require('./lib/marka');
 const AKT = require('./lib/aktualizacje');
@@ -38,6 +40,7 @@ const SZKRO_KOMPUTER = require('./lib/szkro/komputer');
 const SZKRO_MOWA = require('./lib/szkro/mowa');
 const SZKRO_KLAWISZE = require('./lib/szkro/klawisze');
 const SZKRO_STRAZNIK = require('./lib/szkro/straznik');
+const SZKRO_INTERNET = require('./lib/szkro/internet');
 
 // ---------- stałe ----------
 const SZEROKOSC_OKNA_WYSPY = 680;   // okno jest stałe i większe niż pastylka — zmienia się tylko pastylka (CSS)
@@ -54,6 +57,7 @@ const dbg = (...a) => { if (DEBUG) console.log('[atol]', ...a); };
 
 let oknoWyspa = null;
 let oknoUstawien = null;
+let oknoStart = null;               // konfigurator pierwszego uruchomienia
 let tacka = null;
 let wyspaRozwinieta = false;
 let pelnyEkran = false;
@@ -97,8 +101,10 @@ let ustawienia = U.domyslne();
 function plikUstawien() { return path.join(app.getPath('userData'), 'ustawienia.json'); }
 
 function wczytajUstawienia() {
-  try { ustawienia = U.normalizuj(JSON.parse(fs.readFileSync(plikUstawien(), 'utf8'))); }
-  catch (e) { ustawienia = U.domyslne(); /* brak pliku lub uszkodzony — domyślne */ }
+  let tekst = '';               // pusty = plik jest, ale nie da się go odczytać
+  try { tekst = fs.readFileSync(plikUstawien(), 'utf8'); }
+  catch (e) { if (e.code === 'ENOENT') tekst = null; }
+  ustawienia = KONF.wczytaj(tekst);      // brak pliku lub uszkodzony — domyślne
 }
 
 // Aktualizacje z GitHub Releases (tylko w zainstalowanej aplikacji; błędy sieci są ciche)
@@ -309,7 +315,9 @@ function utworzOknoWyspy() {
 // Minutnik liczy wyspa, ale gdy jest ukryta (pełny ekran), Chromium spowalnia jej timery — nawet do
 // jednego na minutę. Dlatego proces główny pilnuje godziny końca i budzi ją punktualnie.
 let tMinutnika = null;
+let koniecMinutnika = 0;       // godzina końca chodzącego minutnika (0 = stoi) — pyta o to SZkrO
 function ustawBudzikMinutnika(koniec) {
+  koniecMinutnika = koniec;
   clearTimeout(tMinutnika);
   const za = koniec - Date.now();
   if (!(za > 0 && za <= (MINUTNIK.MAKS + 1) * 60000)) return;
@@ -454,7 +462,15 @@ function pilnujPolozenia() {
 
 /* ===================== okno ustawień ===================== */
 
-function otworzUstawienia() {
+// samouczek === true tylko po „Zacznij” w konfiguratorze
+function otworzUstawienia(samouczek) {
+  // dopóki trwa konfigurator, zasobnik i drugie uruchomienie pokazują właśnie jego
+  if (zyje(oknoStart)) {
+    if (oknoStart.isMinimized()) oknoStart.restore();
+    oknoStart.show();
+    oknoStart.focus();
+    return;
+  }
   if (zyje(oknoUstawien)) {
     if (oknoUstawien.isMinimized()) oknoUstawien.restore();
     oknoUstawien.show();
@@ -478,7 +494,7 @@ function otworzUstawienia() {
     titleBarOverlay: { color: '#101016', symbolColor: '#c9c9d6', height: 44 },
     webPreferences: opcjeWeb
   });
-  oknoUstawien.loadFile(path.join(__dirname, 'okna', 'ustawienia.html'));
+  oknoUstawien.loadFile(path.join(__dirname, 'okna', 'ustawienia.html'), samouczek === true ? { query: { samouczek: '1' } } : {});
   oknoUstawien.once('ready-to-show', () => { oknoUstawien.show(); oknoUstawien.focus(); });
   // zamknięcie ustawień nie kończy aplikacji — wyspa działa dalej w tle
   oknoUstawien.on('closed', () => {
@@ -486,6 +502,68 @@ function otworzUstawienia() {
     if (lapanieKlawisza) { lapanieKlawisza = false; odswiezSzkro(); }
   });
 }
+
+/* ============== konfigurator pierwszego uruchomienia ============== */
+
+function otworzKonfigurator() {
+  oknoStart = new BrowserWindow({
+    width: 720,
+    height: 580,
+    show: false,
+    title: MARKA.NAZWA,
+    icon: ikonaSciezka,
+    backgroundColor: '#07070a',
+    autoHideMenuBar: true,
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#07070a', symbolColor: '#c9c9d6', height: 44 },
+    webPreferences: { ...opcjeWeb, preload: path.join(__dirname, 'okna', 'start-preload.js') }
+  });
+  oknoStart.loadFile(path.join(__dirname, 'okna', 'start.html'));
+  oknoStart.once('ready-to-show', () => { oknoStart.show(); oknoStart.focus(); });
+  // zamknięcie okna = konfiguracja ukończona; „Zakończ” w zasobniku w trakcie — pokaże się następnym razem
+  oknoStart.on('closed', () => {
+    oknoStart = null;
+    if (koniecAplikacji) return;
+    ustawienia.konfiguracjaZrobiona = true;
+    zapiszUstawienia();
+  });
+}
+
+function stanStartu() {
+  return {
+    styl: ustawienia.wyglad.styl,
+    moduly: ustawienia.moduly,
+    przelaczniki: KONF.MODULY,
+    szkroPliki: SZKRO_SILNIK.saPliki(folderSzkro()),
+    internet: ustawienia.szkro.internet === true
+  };
+}
+
+// IPC tylko z okna konfiguratora; każda odpowiedź to aktualny stan
+function zeStartu(kanal, akcja) {
+  ipcMain.handle(kanal, (e, ...a) => {
+    if (!zyje(oknoStart) || e.sender !== oknoStart.webContents) return null;
+    akcja(...a);
+    return stanStartu();
+  });
+}
+zeStartu('start:stan', () => {});
+zeStartu('start:styl', (styl) => ustawStyl(styl));
+zeStartu('start:modul', (klucz, wartosc) => { if (KONF.MODULY.includes(klucz)) ustawModul(klucz, wartosc); });
+zeStartu('start:internet', (wartosc) => {
+  if (typeof wartosc !== 'boolean') return;
+  ustawienia.szkro.internet = wartosc;
+  zapiszUstawienia();
+  zastosujUstawienia();
+});
+zeStartu('start:szkro', () => { if (SZKRO_SILNIK.saPliki(folderSzkro())) ustawModul('szkro', true); });
+zeStartu('start:zakoncz', (zacznij) => {
+  if (zacznij === true) oknoStart.once('closed', () => { if (!koniecAplikacji) otworzUstawienia(true); });
+  setImmediate(() => { if (zyje(oknoStart)) oknoStart.close(); });   // najpierw odpowiedź, potem zamknięcie
+});
 
 function stanPanelu() {
   return {
@@ -965,27 +1043,59 @@ const folderSzkro = () => SZKRO_SILNIK.folderModelu({
   ustawiony: ustawienia.szkro.folder, spakowana: app.isPackaged,
   folderAplikacji: app.getAppPath(), localAppData: process.env.LOCALAPPDATA
 });
-const silnikSzkro = SZKRO_SILNIK.utworz({ folder: folderSzkro, dbg: (...a) => dbg(...a) });
+const silnikSzkro = SZKRO_SILNIK.utworz({
+  folder: folderSzkro, dbg: (...a) => dbg(...a),
+  // słaby komputer: między pytaniami pomocnik oddaje Windowsowi pamięć modelu
+  przycinanie: { mozna: () => !!pomocnik, przytnij: (pid) => wyslijDoPomocnika('przytnij ' + pid) }
+});
 // mowa → tekst (whisper.cpp); nagranie leży w pliku tymczasowym tylko na czas rozpoznawania
 const mowaSzkro = SZKRO_MOWA.utworz({
   folder: folderSzkro, folderTemp: () => path.join(app.getPath('temp'), 'Atol-SZkrO'), dbg: (...a) => dbg(...a)
 });
 
+// obraz głównego ekranu w pełnej rozdzielczości (PNG) — tylko na polecenie „zrzut ekranu”
+async function przechwycEkran() {
+  const ekran = screen.getPrimaryDisplay();
+  // wyspa znika z obrazka: chowamy samą treść przezroczystego okna (hide() zabrałby fokus i zwinął panel)
+  const strona = zyje(oknoWyspa) && oknoWyspa.isVisible() ? oknoWyspa.webContents : null;
+  const ukrycie = strona ? await strona.insertCSS('html { opacity: 0 !important; }') : null;
+  let zrodla;
+  try {
+    if (ukrycie) await new Promise((dalej) => setTimeout(dalej, 200));     // czas na narysowanie pustej klatki
+    zrodla = await desktopCapturer.getSources({
+      types: ['screen'],
+      thumbnailSize: {
+        width: Math.round(ekran.size.width * ekran.scaleFactor), height: Math.round(ekran.size.height * ekran.scaleFactor)
+      }
+    });
+  } finally {
+    if (ukrycie && !strona.isDestroyed()) await strona.removeInsertedCSS(ukrycie);
+  }
+  const zrodlo = zrodla.find((z) => z.display_id === String(ekran.id)) || zrodla[0];
+  return zrodlo && !zrodlo.thumbnail.isEmpty() ? zrodlo.thumbnail.toPNG() : null;
+}
+
 // To, co asystent może zrobić na komputerze: system (komputer.js) + minutnik i muzyka stąd.
 const komputerSzkro = {
-  ...SZKRO_KOMPUTER.utworz({ shell, loudness, odczytajGlosnosc }),
+  ...SZKRO_KOMPUTER.utworz({
+    shell, loudness, odczytajGlosnosc, nazwaDlaProtokolu: (p) => app.getApplicationNameForProtocol(p),
+    przechwycEkran, folderObrazow: () => app.getPath('pictures')
+  }),
   // minutnik liczy wyspa — ten sam co ręczny; zwraca true, gdy trzeba było włączyć moduł
   minutnik(minuty) {
     if (!zyje(oknoWyspa)) throw SZKRO_SILNIK.blad('Wyspa jest wyłączona.');
-    const wlaczyc = !ustawienia.moduly.timer;     // bez modułu nie dałoby się go zatrzymać
-    if (wlaczyc) {
-      ustawienia.moduly.timer = true;
-      zapiszUstawienia();
-      zastosujUstawienia();
-    }
+    const wlaczyc = ustawModul('timer', true);    // bez modułu nie dałoby się go zatrzymać
     doWyspy('wyspa:szkro-minutnik', minuty);
     return wlaczyc;
   },
+  // → false, gdy nic nie odliczało
+  zatrzymajMinutnik() {
+    if (!zyje(oknoWyspa) || !(koniecMinutnika > Date.now())) return false;
+    ustawBudzikMinutnika(0);
+    doWyspy('wyspa:szkro-minutnik', 0);
+    return true;
+  },
+  ustawModul: (klucz, wartosc) => ustawModul(klucz, wartosc),
   muzykaWlaczona: () => ustawienia.moduly.muzyka,
   media() {
     const m = ostatniaMedia || mediaSystemu;
@@ -1002,6 +1112,8 @@ const asystentSzkro = SZKRO_ASYSTENT.utworz({
   silnik: silnikSzkro,
   pamiec: SZKRO_PAMIEC.utworz({ plik: () => path.join(app.getPath('userData'), 'szkro-pamiec.json'), dbg: (...a) => dbg(...a) }),
   komputer: komputerSzkro,
+  internet: SZKRO_INTERNET.utworz(),
+  internetWlaczony: () => ustawienia.szkro.internet === true,
   doOkna: (z) => doWyspy('wyspa:szkro', z),
   dbg: (...a) => dbg(...a)
 });
@@ -1080,12 +1192,16 @@ function pilnujUprawnien() {
 
 ipcMain.handle('panel:stan', () => stanPanelu());
 
-ipcMain.on('panel:modul', (_e, klucz, wartosc) => {
-  if (!U.MODULY.includes(klucz) || typeof wartosc !== 'boolean') return;
+// Jedna droga dla przełącznika w ustawieniach i dla SZkrO. → true, gdy coś się zmieniło
+function ustawModul(klucz, wartosc) {
+  if (!U.MODULY.includes(klucz) || typeof wartosc !== 'boolean' || ustawienia.moduly[klucz] === wartosc) return false;
   ustawienia.moduly[klucz] = wartosc;
   zapiszUstawienia();
   zastosujUstawienia();
-});
+  return true;
+}
+
+ipcMain.on('panel:modul', (_e, klucz, wartosc) => { ustawModul(klucz, wartosc); });
 
 ipcMain.on('panel:powiadomienie', (_e, klucz, wartosc) => {
   if (!U.POWIADOMIENIA.includes(klucz) || typeof wartosc !== 'boolean') return;
@@ -1100,12 +1216,13 @@ ipcMain.on('panel:autostart', (_e, wartosc) => {
 });
 
 // Wygląd wyspy: 'pastylka' albo 'notch' — wyspa sama animuje przejście
-ipcMain.on('panel:wyglad', (_e, styl) => {
+function ustawStyl(styl) {
   if (!U.STYLE.includes(styl)) return;
   ustawienia.wyglad = { styl };
   zapiszUstawienia();
   zastosujUstawienia();
-});
+}
+ipcMain.on('panel:wyglad', (_e, styl) => ustawStyl(styl));
 
 ipcMain.on('panel:dzwiek-minutnika', (_e, wartosc) => {
   if (typeof wartosc !== 'boolean') return;
@@ -1132,6 +1249,13 @@ ipcMain.on('panel:szkro-lapanie', (_e, trwa) => {
 ipcMain.on('panel:szkro-glos', (_e, wartosc) => {
   if (typeof wartosc !== 'boolean') return;
   ustawienia.szkro.glos = wartosc;
+  zapiszUstawienia();
+  zastosujUstawienia();
+});
+
+ipcMain.on('panel:szkro-internet', (_e, wartosc) => {
+  if (typeof wartosc !== 'boolean') return;
+  ustawienia.szkro.internet = wartosc;
   zapiszUstawienia();
   zastosujUstawienia();
 });
@@ -1170,7 +1294,9 @@ app.whenReady().then(() => {
   uruchomWyspe();
   odswiezSzkro();
   aktualizator.zastosuj();
-  if (!uruchomionoZAutostartu) otworzUstawienia();
+  // świeża instalacja: konfigurator zamiast okna ustawień
+  if (KONF.czyPokazac(ustawienia, { wymus: process.env.WYSPA_KONFIGURATOR, spakowana: app.isPackaged })) otworzKonfigurator();
+  else if (!uruchomionoZAutostartu) otworzUstawienia();
 
   // Tryb testowy (tylko z WYSPA_DEBUG=1): pozwala z zewnątrz wstrzyknąć zdarzenie, stan multimediów itp.
   if (DEBUG) {

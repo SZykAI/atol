@@ -11,6 +11,7 @@
 
     function zwolnij(s) {
       clearTimeout(s.t);
+      if (s.ac) { s.ac.close(); s.ac = s.an = null; }
       if (s.strumien) s.strumien.getTracks().forEach(function (t) { t.stop(); });
       s.strumien = null;
     }
@@ -65,6 +66,13 @@
       r.onerror = function () { blad(s, 'Nagrywanie się nie udało.'); };
       r.start();
       s.gra = true;
+      try {                                   // sam poziom głośności, dla poświaty i fali
+        s.ac = new AudioContext();
+        s.an = s.ac.createAnalyser();
+        s.an.fftSize = 1024;
+        s.probki = new Float32Array(s.an.fftSize);
+        s.ac.createMediaStreamSource(strumien).connect(s.an);
+      } catch (e) { s.an = null; }
       s.t = setTimeout(stop, window.AtolWav.MAKS_S * 1000);
       o.naZmiane();
     }
@@ -104,8 +112,17 @@
       return true;
     }
 
+    // głośność w tej chwili, 0..1
+    function poziom() {
+      var s = sesja;
+      if (!s || !s.an) return 0;
+      s.an.getFloatTimeDomainData(s.probki);
+      for (var i = 0, suma = 0; i < s.probki.length; i++) suma += s.probki[i] * s.probki[i];
+      return Math.min(1, Math.sqrt(suma / s.probki.length) * 8);
+    }
+
     return {
-      start: start, stop: stop, anuluj: anuluj,
+      start: start, stop: stop, anuluj: anuluj, poziom: poziom,
       aktywne: function () { return !!sesja && !sesja.koniec; },       // mikrofon otwierany albo otwarty
       slucha: function () { return !!sesja && !sesja.koniec && sesja.gra; }
     };

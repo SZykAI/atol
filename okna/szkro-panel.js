@@ -9,7 +9,7 @@
   var MAKS_WYMIAN = 3;
 
   // poNagraniu: wyspa może znów przyjąć fokus (klik obok w trakcie nagrywania jej nie zwija)
-  function utworz(api, poNagraniu) {
+  function utworz(api, poNagraniu, naUklad, blysk) {
     var pole = document.getElementById('sk-pole');
     var lista = document.getElementById('sk-lista');
     var stanEl = document.getElementById('sk-stan');
@@ -20,16 +20,26 @@
     var biezaca = null;                 // akapit odpowiedzi, na którą czekamy
     var stanSilnika = '', komunikat = '';
     var glos = false, bezGlosu = false; // bezGlosu: przerwano (Esc), tej odpowiedzi nie czytamy
+    var strona = document.getElementById('strona-szkro');
+    var podpowiedz = '';
+
+    // glos: pastylka z falą; czat: są wymiany; start: logo na środku
+    function tryb() { return nagranie.aktywne() || rozpoznaje ? 'glos' : lista.children.length ? 'czat' : 'start'; }
 
     /* ---------- stan i wskaźnik nagrywania ---------- */
 
     function pokazStan() {
       var nagrywa = nagranie.aktywne();
       stanEl.textContent = nagrywa ? (nagranie.slucha() ? 'Słucham…' : 'Włączam mikrofon…')
-        : rozpoznaje ? 'Rozpoznaję…' : stanSilnika || komunikat;
+        : rozpoznaje ? 'Rozpoznaję…' : stanSilnika || komunikat || (tryb() === 'start' ? podpowiedz : '');
       kropka.hidden = !nagrywa;
       mik.classList.toggle('nagrywa', nagrywa);
       mik.setAttribute('aria-pressed', String(nagrywa));
+      var t = tryb(), byl = strona.dataset.tryb;
+      if (t === byl) return;
+      strona.dataset.tryb = t;
+      naUklad();
+      if (byl === 'glos' && !strona.hidden) pole.focus({ preventScroll: true });
     }
 
     function powiedz(tekst) { komunikat = tekst; pokazStan(); }
@@ -95,18 +105,21 @@
       ucisz();
       bezGlosu = false;
       czeka = true;
-      powiedz('');
       var wymiana = element('div', 'sk-wymiana');
-      var odpowiedz = element('p', 'sk-odp', '');
+      var odpowiedz = element('p', 'sk-odp czeka', '');
       wymiana.append(element('p', 'sk-ty', tekst), odpowiedz);
       lista.appendChild(wymiana);
       while (lista.children.length > MAKS_WYMIAN) lista.firstElementChild.remove();
-      lista.scrollTop = lista.scrollHeight;
       biezaca = odpowiedz;
+      powiedz('');
+      lista.scrollTop = lista.scrollHeight;
+      blysk(1);
 
       function koniec(w) {
         czeka = false;
         biezaca = null;
+        odpowiedz.classList.remove('czeka');
+        blysk(.6);
         zmien(function () {
           odpowiedz.textContent = w ? w.odpowiedz : 'SZkrO jest wyłączony.';
           if (w && w.karta) dodajKarte(wymiana, odpowiedz, w.karta);
@@ -159,6 +172,8 @@
       pole.focus({ preventScroll: true });
     });
 
+    pole.addEventListener('input', function () { blysk(.35); });
+
     // Esc obsługuje wyspa (zwija się)
     pole.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter' || e.isComposing) return;
@@ -172,7 +187,7 @@
     api.naSzkro(function (z) {
       if (!z) return;
       if (z.typ === 'stan') { stanSilnika = z.tekst || ''; pokazStan(); }
-      else if (z.typ === 'fragment' && biezaca) zmien(function () { biezaca.textContent = z.tekst; });
+      else if (z.typ === 'fragment' && biezaca) { blysk(.2); zmien(function () { biezaca.textContent = z.tekst; }); }
     });
 
     return {
@@ -186,6 +201,9 @@
       // czekamy, nagrywamy albo coś jest wpisane — wyspa nie powinna sama się zwijać ani zmieniać strony
       zajety: function () { return czeka || nagranie.aktywne() || pole.value.trim() !== ''; },
       nagrywa: function () { return nagranie.aktywne(); },
+      tryb: tryb,
+      // dla poświaty i fali
+      stanBlasku: function () { return { tryb: tryb(), glos: nagranie.aktywne(), poziom: nagranie.poziom(), mysli: czeka }; },
       zacznijMowic: zacznijMowic,
       koniecMowienia: function () { nagranie.stop(); },
       anulujMowienie: anulujMowienie,
@@ -201,7 +219,8 @@
         glos = !!s.glos;
         if (!glos) ucisz();
         var klawisz = window.AtolKlawisze.nazwa(s.klawisz);
-        pole.placeholder = klawisz ? 'Przytrzymaj ' + klawisz + ', żeby mówić' : 'Kliknij mikrofon, żeby mówić';
+        podpowiedz = klawisz ? 'Przytrzymaj ' + klawisz + ', żeby mówić' : 'Kliknij mikrofon, żeby mówić';
+        pokazStan();
         if (!u.moduly.szkro) this.przerwij();
       }
     };

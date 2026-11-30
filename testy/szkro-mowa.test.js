@@ -184,7 +184,7 @@ test('pilnowanie klawisza: start, zmiana, awaria bez ponawiania', () => {
 });
 
 test('ustawienia SZkrO: klawisz z listy, czytanie na głos domyślnie wyłączone', () => {
-  assert.deepEqual(domyslne().szkro, { folder: '', klawisz: 0, glos: false });
-  assert.deepEqual(normalizuj({ szkro: { klawisz: 119, glos: true } }).szkro, { folder: '', klawisz: 119, glos: true });
-  assert.deepEqual(normalizuj({ szkro: { klawisz: 65, glos: 'tak' } }).szkro, { folder: '', klawisz: 0, glos: false });
+  assert.deepEqual(domyslne().szkro, { folder: '', klawisz: 0, glos: false, internet: false });
+  assert.deepEqual(normalizuj({ szkro: { klawisz: 119, glos: true } }).szkro, { folder: '', klawisz: 119, glos: true, internet: false });
+  assert.deepEqual(normalizuj({ szkro: { klawisz: 65, glos: 'tak' } }).szkro, { folder: '', klawisz: 0, glos: false, internet: false });
 });

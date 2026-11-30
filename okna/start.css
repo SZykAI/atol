@@ -1,0 +1,116 @@
+/* Konfigurator pierwszego uruchomienia — ciemny, spokojny, kroki przenikają się ze sprężyną. */
+:root {
+  --akcent: #7c6cff;
+  --akcent-2: #36c5ff;
+  --tekst: #f5f5fa;
+  --cichy: #9a9aad;
+  --karta: rgba(255, 255, 255, .045);
+  --linia: rgba(255, 255, 255, .09);
+  --sprezyna: cubic-bezier(.3, 1.4, .45, 1);
+  --miekko: cubic-bezier(.22, 1, .36, 1);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+body {
+  height: 100vh; overflow: hidden; display: flex; flex-direction: column; user-select: none;
+  background: radial-gradient(90% 65% at 50% -10%, #1b1840 0%, #0b0b14 55%, #07070a 100%);
+  color: var(--tekst); font: 14px/1.5 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+}
+.pasek { height: 44px; flex: none; -webkit-app-region: drag; }
+main { flex: 1; position: relative; min-height: 0; }
+
+/* kroki leżą jeden na drugim; nieaktywne czekają z prawej, minione odpływają w lewo */
+.krok {
+  position: absolute; inset: 0; padding: 0 56px; text-align: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  visibility: hidden; transition: visibility 0s .35s;
+}
+.krok.aktywny { visibility: visible; transition: none; }
+.krok > * {
+  opacity: 0; filter: blur(10px); transform: translateX(46px) scale(.97);
+  transition: opacity .28s ease, filter .28s ease, transform .35s var(--miekko);
+}
+.krok.miniony > * { transform: translateX(-46px) scale(.97); }
+.krok.aktywny > * {
+  opacity: 1; filter: none; transform: none;
+  transition: opacity .5s ease, filter .5s ease, transform .75s var(--sprezyna);
+  transition-delay: calc(.12s + var(--i, 0) * 65ms);
+}
+
+h1 { font: 700 34px/1.15 'Segoe UI Variable Display', 'Segoe UI', sans-serif; letter-spacing: -.02em; outline: none; }
+.wstep { margin-top: 10px; max-width: 440px; color: var(--cichy); font-size: 15px; }
+.ikona { width: 96px; height: 96px; margin-bottom: 22px; border-radius: 24px; box-shadow: 0 14px 46px rgba(124, 108, 255, .3); }
+
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--akcent-2); outline-offset: 3px; }
+.akcje { display: flex; gap: 10px; margin-top: 30px; }
+.akcje button {
+  padding: 10px 26px; border-radius: 999px; border: 1px solid var(--linia); background: var(--karta);
+  font-weight: 600; transition: transform .35s var(--sprezyna), filter .2s, background .2s;
+}
+.akcje button:hover { background: rgba(255, 255, 255, .09); }
+.akcje button:active { transform: scale(.94); }
+.akcje .glowny, .akcje .glowny:hover { border-color: transparent; background: linear-gradient(135deg, var(--akcent), var(--akcent-2)); color: #0b0b12; }
+.akcje .glowny:hover { filter: brightness(1.1); }
+
+/* styl wyspy */
+.style-wybor { display: flex; gap: 16px; margin-top: 26px; }
+.styl {
+  width: 220px; padding: 12px 12px 14px; border-radius: 18px; border: 1.5px solid var(--linia); background: var(--karta);
+  display: flex; flex-direction: column; align-items: center;
+  transition: border-color .25s, background .25s, transform .4s var(--sprezyna);
+}
+.styl:hover { transform: translateY(-3px); }
+.styl:active { transform: scale(.97); }
+.styl[aria-checked="true"] { border-color: var(--akcent-2); background: rgba(54, 197, 255, .08); }
+.styl small, .fakty small { color: var(--cichy); font-size: 12px; }
+.ekran {
+  width: 100%; height: 88px; margin-bottom: 12px; border-radius: 10px; display: flex; justify-content: center; align-items: flex-start;
+  background: linear-gradient(150deg, #4b46a8, #1f6f96);
+}
+.ksztalt { width: 78px; height: 20px; background: #000; transition: width .5s var(--sprezyna); }
+.ksztalt.pastylka { margin-top: 8px; border-radius: 999px; }
+.ksztalt.notch { border-radius: 0 0 11px 11px; }
+.styl[aria-checked="true"] .ksztalt { width: 106px; }
+
+/* moduły */
+.lista { width: 440px; margin-top: 18px; border-radius: 16px; border: 1px solid var(--linia); background: var(--karta); text-align: left; }
+.modul { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; cursor: pointer; }
+.modul + .modul { border-top: 1px solid var(--linia); }
+.modul strong { display: block; font-weight: 600; }
+.modul small { display: block; color: var(--cichy); font-size: 12px; }
+.modul input {
+  appearance: none; flex: none; position: relative; width: 42px; height: 25px; border-radius: 999px;
+  background: #34343f; cursor: pointer; transition: background .25s;
+}
+.modul input::after {
+  content: ''; position: absolute; top: 3px; left: 3px; width: 19px; height: 19px; border-radius: 50%;
+  background: #fff; transition: transform .45s var(--sprezyna);
+}
+.modul input:checked { background: linear-gradient(135deg, var(--akcent), var(--akcent-2)); }
+.modul input:checked::after { transform: translateX(17px); }
+
+/* SZkrO */
+.iskra {
+  width: 56px; height: 56px; margin-bottom: 16px; border-radius: 50%;
+  background: conic-gradient(from 200deg, var(--akcent), var(--akcent-2), #d36cff, var(--akcent));
+  box-shadow: 0 0 40px rgba(124, 108, 255, .55);
+}
+.fakty { display: flex; gap: 12px; margin-top: 20px; }
+.fakty div { width: 200px; padding: 12px; border-radius: 14px; border: 1px solid var(--linia); background: var(--karta); }
+.fakty strong { display: block; font-size: 20px; }
+.uwaga { margin-top: 16px; max-width: 440px; min-height: 42px; color: var(--cichy); font-size: 13px; }
+
+/* gotowe */
+.ptaszek { width: 76px; height: 76px; margin-bottom: 22px; fill: none; stroke: var(--akcent-2); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+.ptaszek circle { opacity: .3; }
+.ptaszek path { stroke-dasharray: 40; stroke-dashoffset: 40; transition: stroke-dashoffset .6s var(--miekko) .45s; }
+.aktywny .ptaszek path { stroke-dashoffset: 0; }
+
+footer { flex: none; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 0 16px; color: #6d6d80; font-size: 12px; }
+.kropki { display: flex; gap: 7px; }
+.kropki i { width: 7px; height: 7px; border-radius: 999px; background: #34343f; transition: width .5s var(--sprezyna), background .3s; }
+.kropki i.tu { width: 22px; background: var(--akcent-2); }
+
+/* ograniczone animacje w Windows: zostaje samo łagodne przenikanie, bez ruchu i rozmycia */

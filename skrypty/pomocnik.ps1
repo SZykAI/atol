@@ -22,6 +22,7 @@
 #   media 0 | media 1          wyłącz / włącz odczyt multimediów (moduł wyłączony w ustawieniach)
 #   poziom 0 | poziom 1        wyłącz (domyślnie) / włącz wysyłanie poziomu dźwięku
 #   glosnosc <0-100>           ustaw głośność systemową (powyżej zera zdejmuje wyciszenie)
+#   przytnij <pid>             oddaj Windowsowi pamięć procesu llama-server (SZkrO między pytaniami)
 # Gdy stdin się zamknie (aplikacja się zakończyła), skrypt kończy działanie.
 #
 # UWAGA: plik musi być zapisany w UTF-8 z BOM (inaczej PowerShell 5.1 psuje polskie znaki).
@@ -385,6 +386,21 @@ function OdczytajMedia {
 $script:poziomWlaczony = $false
 
 function WykonajKomende($komenda) {
+    if ($komenda -match '^przytnij (\d{1,9})$') {
+        $proces = Get-Process -Id ([int]$Matches[1]) -ErrorAction SilentlyContinue
+        if (-not $proces -or $proces.ProcessName -ne 'llama-server') { return }   # tylko model SZkrO
+        if (-not ('WyspaPamiec' -as [type])) {
+            DodajTyp 'pamiec' @'
+using System;
+using System.Runtime.InteropServices;
+public static class WyspaPamiec {
+    [DllImport("psapi.dll")] public static extern bool EmptyWorkingSet(IntPtr proces);
+}
+'@
+        }
+        $null = [WyspaPamiec]::EmptyWorkingSet($proces.Handle)
+        return
+    }
     switch -Regex ($komenda) {
         '^poziom ([01])$' {
             $script:poziomWlaczony = ($Matches[1] -eq '1')
@@ -440,7 +456,7 @@ while ($true) {
         $czytaj = $wejscie.ReadLineAsync()
         try { WykonajKomende $linia.Trim() } catch { }
         # szybko pokaż skutek komendy (poziom dźwięku i głośność niczego w multimediach nie zmieniają)
-        if ($linia -notmatch '^(poziom|glosnosc) ') { $nastepnyMedia = $zegar.ElapsedMilliseconds + 150 }
+        if ($linia -notmatch '^(poziom|glosnosc|przytnij) ') { $nastepnyMedia = $zegar.ElapsedMilliseconds + 150 }
     }
 
     $teraz = $zegar.ElapsedMilliseconds

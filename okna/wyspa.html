@@ -135,18 +135,25 @@
        </div>
 
        <!-- asystent SZkrO: ostatnie wymiany i pole tekstowe (logika: szkro-panel.js) -->
-       <div class="strona" id="strona-szkro" hidden>
-        <div class="sk-naglowek" data-a>
-          <span class="sk-ikona" data-ikona="iskra"></span>
-          <strong>SZkrO</strong>
-          <!-- czerwona kropka świeci zawsze, gdy mikrofon jest otwarty -->
-          <span class="sk-stan"><i class="sk-kropka" id="sk-kropka" hidden></i><span id="sk-stan" aria-live="polite"></span></span>
-        </div>
+       <!-- układ zależy od data-tryb: start (logo na środku), czat (logo w rogu), glos (pastylka z falą) -->
+       <div class="strona" id="strona-szkro" data-tryb="start" hidden>
+        <!-- logo SZkrO: cztery przeplecione kółka -->
+        <div class="sk-logo" aria-hidden="true"><span data-a>
+          <svg viewBox="-42 -42 84 84">
+            <defs><linearGradient id="sk-barwa" gradientUnits="userSpaceOnUse" x1="-36" y1="-36" x2="36" y2="36">
+              <stop offset="0" stop-color="#ff5ce1"/><stop offset=".5" stop-color="#8d4bff"/><stop offset="1" stop-color="#3f6bff"/></linearGradient></defs>
+            <circle cx="0" cy="-16" r="19"/><circle cx="16" cy="0" r="19"/><circle cx="0" cy="16" r="19"/><circle cx="-16" cy="0" r="19"/>
+          </svg>
+        </span></div>
+        <canvas class="sk-fala" id="sk-fala" width="640" height="96" data-a></canvas>
+        <div class="sk-powitanie" data-a>W czym pomóc?</div>
         <div class="sk-lista" id="sk-lista" data-a></div>
         <div class="sk-wpis" data-a>
-          <input type="text" id="sk-pole" maxlength="500" placeholder="Kliknij mikrofon, żeby mówić" aria-label="Wiadomość do SZkrO" autocomplete="off" spellcheck="false">
+          <input type="text" id="sk-pole" maxlength="500" placeholder="Napisz do SZkrO" aria-label="Wiadomość do SZkrO" autocomplete="off" spellcheck="false">
           <button type="button" class="sk-mik" id="sk-mik" aria-label="Mów do SZkrO" title="Kliknij, żeby mówić; kliknij ponownie, żeby wysłać" aria-pressed="false" data-ikona="mikrofon"></button>
         </div>
+        <!-- czerwona kropka świeci zawsze, gdy mikrofon jest otwarty -->
+        <div class="sk-stan"><i class="sk-kropka" id="sk-kropka" hidden></i><span id="sk-stan" aria-live="polite"></span></div>
        </div>
 
        <!-- kropki stron (jak w iPhonie) -->
@@ -169,6 +176,8 @@
       </div>
     </div>
   </div>
+  <!-- poświata SZkrO: nad wyspą, nie łapie myszy -->
+  <canvas id="sk-blask" aria-hidden="true"></canvas>
 
   <script src="../lib/minutnik.js"></script>
   <script src="../lib/poziom.js"></script>
@@ -179,6 +188,7 @@
   <script src="../lib/szkro/wav.js"></script>
   <script src="../lib/szkro/klawisze.js"></script>
   <script src="szkro-mowa.js"></script>
+  <script src="szkro-blask.js"></script>
   <script src="szkro-panel.js"></script>
   <script src="wyspa.js"></script>
 </body>

@@ -83,5 +83,6 @@ contextBridge.exposeInMainWorld('panel', {
   wyspa: (akcja) => ipcRenderer.send('panel:wyspa', String(akcja)),
   ustawSzkroKlawisz: (kod) => ipcRenderer.send('panel:szkro-klawisz', Number(kod)),   // 0 = usuń
   lapSzkroKlawisz: (trwa) => ipcRenderer.send('panel:szkro-lapanie', !!trwa),
-  ustawSzkroGlos: (wartosc) => ipcRenderer.send('panel:szkro-glos', !!wartosc)
+  ustawSzkroGlos: (wartosc) => ipcRenderer.send('panel:szkro-glos', !!wartosc),
+  ustawSzkroInternet: (wartosc) => ipcRenderer.send('panel:szkro-internet', !!wartosc)
 });

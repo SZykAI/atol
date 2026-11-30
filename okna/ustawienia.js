@@ -93,7 +93,7 @@
     { klucz: 'glosnosc', nazwa: 'Głośność', opis: 'Poziom głośności w rozwiniętej wyspie', ikona: 'glosnik', kolor: 'niebieski' },
     { klucz: 'timer', nazwa: 'Minutnik', opis: '1 / 5 / 10 / 25 min albo własny czas, licznik na zwiniętej wyspie', ikona: 'zegar', kolor: 'pomarancz' },
     { klucz: 'schowek', nazwa: 'Schowek na pliki', opis: 'Przeciągnij plik na wyspę — poczeka tam (kółkiem w dół na rozwiniętej)', ikona: 'schowek', kolor: 'zolty' },
-    { klucz: 'szkro', nazwa: 'SZkrO — asystent', opis: 'Działa lokalnie, ok. 3,5 GB RAM tylko podczas używania, zwalnia po 3 min. Skrót Ctrl+Shift+Spacja', ikona: 'iskra', kolor: 'fiolet' }
+    { klucz: 'szkro', nazwa: 'SZkrO — asystent', opis: 'Bywa „trochę głupi”, bo to mały model (tylko 4,5 B). Działa lokalnie, ok. 3,5 GB RAM tylko podczas używania, zwalnia po 3 min. Skrót Ctrl+Shift+Spacja', ikona: 'iskra', kolor: 'fiolet' }
   ];
 
   var POWIADOMIENIA = [
@@ -171,6 +171,10 @@
   $('szkro-opcje').appendChild(wiersz(
     { nazwa: 'Czytaj odpowiedzi na głos', opis: 'Polskim głosem Windows, przy obecnej głośności komputera', ikona: 'glosnik', kolor: 'fiolet' },
     'szkro-glos', function (v) { api.ustawSzkroGlos(v); }));
+  $('szkro-opcje').appendChild(wiersz(
+    { nazwa: 'Odpowiadaj z internetu', opis: 'Także na „co to jest…” i „pogoda w…” — fraza albo miejscowość trafia do Wikipedii lub Open-Meteo. ' +
+      '„Wyszukaj w necie…” robi to zawsze', ikona: 'iskra', kolor: 'fiolet' },
+    'szkro-internet', function (v) { api.ustawSzkroInternet(v); }));
 
   function opiszKlawisz(komunikat) {
     bUstaw.textContent = lapie ? 'Anuluj' : 'Ustaw';
@@ -338,6 +342,7 @@
     if (!u.moduly.szkro) koniecLapania(0);
     $('szkro-opcje').hidden = !u.moduly.szkro;
     $('szkro-glos').setAttribute('aria-checked', String(!!szkro.glos));
+    $('szkro-internet').setAttribute('aria-checked', String(!!szkro.internet));
     klawiszTeraz = szkro.klawisz || 0;
     bladKlawisza = s.klawiszBlad || '';
     if (!lapie) opiszKlawisz();

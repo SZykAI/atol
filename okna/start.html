@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data:">
+  <title>Atol</title>
+  <link rel="stylesheet" href="start.css">
+</head>
+<body>
+  <div class="pasek"></div>
+  <main>
+    <section class="krok aktywny" aria-labelledby="t0">
+      <img class="ikona" src="../build/icon.png" alt="" style="--i:0">
+      <h1 id="t0" tabindex="-1" style="--i:1">Witaj w Atolu</h1>
+      <p class="wstep" style="--i:2">Mała wyspa na górze ekranu: muzyka, pliki i powiadomienia zawsze pod ręką. Ustawienie zajmie chwilę.</p>
+      <div class="akcje" style="--i:3"><button class="glowny" data-dalej>Zaczynamy</button></div>
+    </section>
+
+    <section class="krok" aria-labelledby="t1">
+      <h1 id="t1" tabindex="-1" style="--i:0">Wybierz styl</h1>
+      <p class="wstep" style="--i:1">Zmiana od razu widoczna na górze ekranu.</p>
+      <div class="style-wybor" role="radiogroup" aria-labelledby="t1" style="--i:2">
+        <button class="styl" role="radio" aria-checked="false" data-styl="pastylka">
+          <span class="ekran"><span class="ksztalt pastylka"></span></span>
+          <strong>Pastylka</strong><small>Unosi się tuż pod krawędzią</small>
+        </button>
+        <button class="styl" role="radio" aria-checked="false" data-styl="notch">
+          <span class="ekran"><span class="ksztalt notch"></span></span>
+          <strong>Notch</strong><small>Przyczepiony do krawędzi</small>
+        </button>
+      </div>
+      <div class="akcje" style="--i:3"><button data-wstecz>Wstecz</button><button class="glowny" data-dalej>Dalej</button></div>
+    </section>
+
+    <section class="krok" aria-labelledby="t2">
+      <h1 id="t2" tabindex="-1" style="--i:0">Co ma pokazywać?</h1>
+      <p class="wstep" style="--i:1">Resztę modułów znajdziesz w ustawieniach.</p>
+      <div id="moduly" class="lista" style="--i:2"></div>
+      <div class="akcje" style="--i:3"><button data-wstecz>Wstecz</button><button class="glowny" data-dalej>Dalej</button></div>
+    </section>
+
+    <section class="krok" aria-labelledby="t3">
+      <div class="iskra" style="--i:0" aria-hidden="true"></div>
+      <h1 id="t3" tabindex="-1" style="--i:1">SZkrO, asystent</h1>
+      <p class="wstep" style="--i:2">Działa lokalnie, na Twoim komputerze. Bywa „trochę głupi”, bo to mały model (tylko 4,5 B), więc czasem się myli.</p>
+      <div class="fakty" style="--i:3">
+        <div><strong>ok. 3 GB</strong><small>tyle zajmują pliki modelu</small></div>
+        <div><strong>8 GB RAM</strong><small>testowane na 8 GB RAM</small></div>
+      </div>
+      <div class="lista" style="--i:3">
+        <label class="modul"><span><strong>Odpowiadaj z internetu</strong><small>Pytania i pogoda: fraza trafia do Wikipedii lub Open-Meteo</small></span><input type="checkbox" role="switch" id="szkro-internet"></label>
+      </div>
+      <p id="szkro-opis" class="uwaga" style="--i:4" aria-live="polite"></p>
+      <div class="akcje" style="--i:5">
+        <button data-wstecz>Wstecz</button>
+        <button id="szkro-pozniej" data-dalej>Zrób to później</button>
+        <button id="szkro-wlacz" class="glowny" hidden>Włącz SZkrO</button>
+      </div>
+    </section>
+
+    <section class="krok" aria-labelledby="t4">
+      <svg class="ptaszek" viewBox="0 0 64 64" aria-hidden="true" style="--i:0"><circle cx="32" cy="32" r="30"/><path d="M20 33.5l8.5 8.5L45 24.5"/></svg>
+      <h1 id="t4" tabindex="-1" style="--i:1">Gotowe</h1>
+      <p class="wstep" style="--i:2">Atol czeka na górze ekranu. Ustawienia otworzysz ikoną Atola obok zegara.</p>
+      <div class="akcje" style="--i:3">
+        <button data-wstecz>Wstecz</button>
+        <button id="koniec" class="glowny">Zacznij</button>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="kropki" aria-hidden="true"></div>
+    <span>studio SZykAI</span>
+  </footer>
+  <script src="start.js"></script>
+</body>
+</html>

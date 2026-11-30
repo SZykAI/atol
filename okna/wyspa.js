@@ -52,6 +52,8 @@
     akt:         { w: 344, h: 112, r: 34 },
     rozw:        { w: 372, r: 40 },         // wysokość wynika z treści (mierzona)
     tekst:       { w: 580 }                 // rozwinięta z tekstem piosenki obok karty (jak .rozw.tryb-tekst)
+    , szkro:     { w: 440, r: 50 },         // strona SZkrO (jak .rozw.szkro)
+    szkroGlos:   { w: 460, r: 44 }          // SZkrO słucha: pastylka z falą (jak .rozw.szkro.sk-glos)
   };
 
   /* ====================== ikony (SVG) ====================== */
@@ -222,10 +224,13 @@
   }
   // w trakcie przewijania (i przytrzymania −/+ minutnika) trzymamy mysz także poza kształtem —
   // inaczej puszczenie przycisku trafiłoby obok
-  function sprawdzMysz() { ustawPrzechwytywanie(!!przeciaganie || !!przytrzymanie || wewnatrz(mysz.x, mysz.y) || wStrefieUpuszczania(mysz.x, mysz.y)); }
+  function sprawdzMysz() {
+    if (strefaKolka && !wStrefieKolka(mysz.x, mysz.y)) strefaKolka = null;      // kursor odjechał
+    ustawPrzechwytywanie(!!przeciaganie || !!przytrzymanie || !!strefaKolka || wewnatrz(mysz.x, mysz.y) || wStrefieUpuszczania(mysz.x, mysz.y));
+  }
 
   document.addEventListener('mousemove', function (e) { mysz.x = e.clientX; mysz.y = e.clientY; sprawdzMysz(); });
-  document.addEventListener('mouseleave', function () { mysz.x = mysz.y = -1; if (!przeciaganie && !przytrzymanie) ustawPrzechwytywanie(false); });
+  document.addEventListener('mouseleave', function () { mysz.x = mysz.y = -1; strefaKolka = null; if(!przeciaganie && !przytrzymanie) ustawPrzechwytywanie(false); });
 
   /* ====================== stan wyspy ====================== */
 
@@ -258,6 +263,10 @@
       var d = upuszczanie.aktywne ? 1 : 0;
       var hp = GEOM.timer.h + (notch ? 2 : 0) + d * 6;
       return { w: GEOM.timer.w + d * 16, h: hp, r: notch ? 12 : hp / 2 };
+    }
+    if (s === 'rozw' && rozwEl.classList.contains('szkro')) {
+      var sk = rozwEl.classList.contains('sk-glos') ? GEOM.szkroGlos : GEOM.szkro;
+      return { w: sk.w, h: wysokoscRozw, r: notch ? 30 : sk.r };
     }
     if (s === 'rozw') {
       var szer = rozwEl.classList.contains('tryb-tekst') ? GEOM.tekst.w : GEOM.rozw.w;
@@ -335,6 +344,7 @@
       if (nowa) animujWejscie(nowa, opoznienie, CZAS_WEJSCIA[stan]);
     }
     pilnujTekstu();
+    blask.budz();
     var ustawKsztalt = function () { sW.ustaw(g.w, p); sH.ustaw(g.h, p); sR.ustaw(g.r, p); };
     if (opoznienie) tKsztaltu = setTimeout(ustawKsztalt, opoznienie);
     else ustawKsztalt();
@@ -477,7 +487,24 @@
   // po nagraniu wyspa znów bierze fokus (klik obok w jego trakcie ją „odfokusował”)
   var panelSzkro = window.AtolSzkro.utworz(api, function () {
     if (rozwinieta && !document.hasFocus()) api.ustawRozwiniecie(true);
+  }, function () {                            // SZkrO zmienił układ (start / czat / głos) → nowy kształt
+    if (wyswietlona !== 2) return;
+    ukladSzkro();
+    wysokoscRozw = Math.ceil(rozwEl.offsetHeight);
+    if (stan === 'rozw') aktualizujStan();
+  }, function (ile) { blask.kop(ile); });
+  var blask = window.AtolBlask.utworz({
+    ksztalt: function () {
+      var k = ksztalt();
+      return { x: PLOTNO_X + PLOTNO_W / 2, y: plotnoY, w: k.w, h: k.h, r: k.r, notch: notch,
+        widocznosc: Math.max(0, Math.min(1, sV.x)), aktywny: stan === 'rozw' && wyswietlona === 2 && sV.cel === 1 };
+    },
+    stan: function () { return panelSzkro.stanBlasku(); }
   });
+  function ukladSzkro() {
+    rozwEl.classList.toggle('szkro', wyswietlona === 2);
+    rozwEl.classList.toggle('sk-glos', wyswietlona === 2 && panelSzkro.tryb() === 'glos');
+  }
 
   function stronaEl(n) { return STRONY[n]; }
   function dozwolona(n) {
@@ -503,6 +530,7 @@
     });
     STRONY.forEach(function (s, i) { s.hidden = n !== i; });
     ukladTekstu();
+    ukladSzkro();
     ukladSchowka();
     odswiezKropki();
     pilnujTekstu();
@@ -567,7 +595,22 @@
 
   // Kółko myszy: w dół → następna strona, w górę → poprzednia. Lista, która się przewija, ma pierwszeństwo.
   var kolko = { suma: 0, blokada: 0, t: null };
-  wyspa.addEventListener('wheel', function (e) {
+  // Zmiana strony kółkiem może zmniejszyć wyspę (pusty schowek → pasek) i kursor zostaje poza nią.
+  // Dopóki nie opuści miejsca, które wyspa zajmowała, kółko i okno nadal są „nasze”.
+  var strefaKolka = null;              // { w, h } albo null
+  function wStrefieKolka(x, y) {
+    var s = strefaKolka;
+    return !!s && stan === 'rozw' && Math.abs(x - (PLOTNO_X + PLOTNO_W / 2)) <= s.w / 2 && y >= plotnoY && y <= plotnoY + s.h;
+  }
+  // klik w to puste miejsce = klik obok wyspy
+  document.addEventListener('click', function (e) {
+    if (!strefaKolka || wyspa.contains(e.target)) return;
+    strefaKolka = null;
+    zwin();
+    sprawdzMysz();
+  });
+  document.addEventListener('wheel', function (e) {
+    if (!wyspa.contains(e.target) && !wStrefieKolka(e.clientX, e.clientY)) return;
     if (stan !== 'rozw' || przeciaganie || !rozwEl.classList.contains('dwie-strony')) return;
     if (e.target.closest && e.target.closest('.tekst-widok')) return;   // nad tekstem kółko przewija tylko tekst
     var lista = e.target.closest && e.target.closest('.sch-lista, .sk-lista');
@@ -584,7 +627,12 @@
     var d = dostepneStrony();
     var cel = d[Math.max(0, Math.min(d.length - 1, d.indexOf(strona) + (kolko.suma > 0 ? 1 : -1)))];
     kolko.suma = 0;
-    if (cel !== strona) { zmienStrone(cel); kolko.blokada = t + 450; }
+    if (cel !== strona) {
+      var k = ksztalt(), byla = strefaKolka || { w: 0, h: 0 };
+      strefaKolka = { w: Math.max(byla.w, k.w), h: Math.max(byla.h, k.h) };
+      zmienStrone(cel);
+      kolko.blokada = t + 450;
+    }
   }, { passive: true });
 
   /* ====================== schowek na pliki ====================== */
@@ -1546,7 +1594,9 @@
     else if (performance.now() - zwinietoSzkro > 700) rozwin(2);
     else api.ustawRozwiniecie(false);                 // oddaj fokus wzięty przez proces główny
   });
-  api.naSzkroMinutnik(function (minuty) { startTimer(M.ogranicz(minuty)); });
+  api.naSzkroMinutnik(function (minuty) {          // 0 = zatrzymaj
+    if (minuty === 0) stopTimer(); else startTimer(M.ogranicz(minuty));
+  });
 
   /* ====================== start ====================== */
 
