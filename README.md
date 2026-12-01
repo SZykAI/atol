@@ -92,7 +92,8 @@ więc bywa „trochę głupi” — potrafi się mylić.
 - **Pobranie:** Ustawienia → Moduły → „Pobierz SZkrO” (także w konfiguratorze) albo mały instalator
   `SZkrO-Instalator.exe`. Ok. 3,4 GB; pobieranie można przerwać i wznowić, każdy plik ma sprawdzany skrót SHA-256.
   Pliki trafiają do `%LOCALAPPDATA%\SZkrO`.
-- **Wymagania:** ok. 4 GB wolnego miejsca; najlepiej co najmniej 8 GB RAM (model zajmuje ok. 3 GB podczas
+- **Wymagania:** biblioteki [Microsoft Visual C++](https://aka.ms/vs/17/release/vc_redist.x64.exe) (większość
+  komputerów już je ma); ok. 4 GB wolnego miejsca; najlepiej co najmniej 8 GB RAM (model zajmuje ok. 3 GB podczas
   odpowiadania). Na słabszym komputerze odpowiedź z modelu trwa kilka–kilkanaście sekund.
 - **Prywatność:** model i rozpoznawanie mowy działają na Twoim komputerze. Do internetu trafia tylko szukana
   fraza (Wikipedia, Open-Meteo) — gdy włączysz „Odpowiadaj z internetu” albo poprosisz o wyszukanie.
