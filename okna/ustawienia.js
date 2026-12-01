@@ -193,14 +193,18 @@
   $('szkro-pobieranie').appendChild(pasekPobierania);
   bPobierz.addEventListener('click', function () { api.pobierzSzkro(bPobierz.dataset.akcja); });
 
-  function pokazPobieranie(p) {
-    $('szkro-pobieranie').hidden = !p || (p.komplet && p.etap !== 'rozpakowuje');
+  // Zawsze jedna droga: nie ma plików → tylko „Pobierz”; są → tylko przełącznik w module.
+  function pokazPobieranie(p, maPliki, wlaczony) {
+    var trwa = !!p && (p.etap === 'pobieranie' || p.etap === 'sprawdzam' || p.etap === 'rozpakowuje');
+    $('modul-szkro').closest('.wiersz').hidden = !wlaczony && (!maPliki || trwa);
+    $('szkro-pobieranie').hidden = !p || (!trwa && (p.komplet || (maPliki && !wlaczony)));
     if (!p) return;
-    var trwa = p.etap === 'pobieranie' || p.etap === 'sprawdzam' || p.etap === 'rozpakowuje';
     var procent = p.razem ? Math.floor(100 * p.pobrane / p.razem) : 0;
     var gb = function (n) { return (n / 1e9).toFixed(2).replace('.', ','); };
-    var opis = 'Asystent działa na Twoim komputerze. Do pobrania ok. ' + gb(p.razem) + ' GB. Bazuje na modelu Bielik 4.5B v3.0 Instruct ' +
-      '(SpeakLeash, ACK Cyfronet AGH), licencja Apache 2.0.';
+    var opis = maPliki
+      ? 'Brakuje części plików SZkrO (np. rozpoznawania mowy). Pobiorę tylko to, czego brakuje.'
+      : 'Bywa „trochę głupi”, bo to mały model (tylko 4,5 B). Działa na Twoim komputerze. Do pobrania ok. ' + gb(p.razem) +
+        ' GB. Bazuje na modelu Bielik 4.5B v3.0 Instruct (SpeakLeash, ACK Cyfronet AGH), licencja Apache 2.0.';
     if (p.etap === 'pobieranie') opis = 'Pobieram (' + p.co + '): ' + gb(p.pobrane) + ' z ' + gb(p.razem) + ' GB — ' + procent + '%. Można zamknąć to okno.';
     else if (p.etap === 'sprawdzam') opis = 'Sprawdzam pobrany plik (' + p.co + ')…';
     else if (p.etap === 'rozpakowuje') opis = 'Rozpakowuję (' + p.co + ')…';
@@ -375,7 +379,7 @@
     POWIADOMIENIA.forEach(function (p) { $('pow-' + p.klucz).setAttribute('aria-checked', String(!!u.powiadomienia[p.klucz])); });
     $('dzwiek-minutnika').setAttribute('aria-checked', String(!u.minutnik || u.minutnik.dzwiek !== false));
 
-    pokazPobieranie(s.szkroPobieranie);
+    pokazPobieranie(s.szkroPobieranie, !!s.szkroPliki, !!u.moduly.szkro);
 
     var szkro = u.szkro || {};
     if (!u.moduly.szkro) koniecLapania(0);

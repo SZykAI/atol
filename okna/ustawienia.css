@@ -214,6 +214,7 @@ body.wylaczona .ekran .ekran-wyspa { opacity: 0; transform: translateY(-26px) sc
 
 /* ---------- wiersze z przełącznikami ---------- */
 .wiersz, .cecha { display: flex; align-items: center; gap: 13px; padding: 13px 0; border-top: 1px solid var(--linia); }
+.wiersz[hidden] { display: none; }
 .wiersz .ikona, .cecha .ikona { transition: transform .4s var(--sprezyna); }
 .wiersz:hover .ikona, .cecha:hover .ikona { transform: scale(1.08) rotate(-4deg); }
 .lista > :first-child { border-top: 0; }

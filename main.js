@@ -588,6 +588,7 @@ function stanPanelu() {
     wyspaDziala: zyje(oknoWyspa),
     klawiszBlad: straznikKlawisza.blad(),
     szkroPobieranie: pobieranieSzkro.stan(),
+    szkroPliki: SZKRO_SILNIK.saPliki(folderSzkro()),
     wersja: app.getVersion(),
     nazwa: MARKA.NAZWA,
     studio: MARKA.STUDIO
