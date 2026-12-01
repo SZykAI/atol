@@ -1,5 +1,7 @@
 # Atol
 
+💬 **Discord SZykAI** (pomoc, zgłaszanie błędów i nowości): https://discord.gg/wGD4RMbFu2
+
 **Atol** to dynamiczna wyspa na pulpit Windows, inspirowana tą z iPhone'a. Zbudowało ją **studio SZykAI**.
 (Atol to koralowa wyspa w kształcie pierścienia.)
 
