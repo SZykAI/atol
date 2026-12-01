@@ -12,7 +12,7 @@
  * i asystent SZkrO (lokalny model, lib/szkro/).
  */
 const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, shell, globalShortcut, session,
-  desktopCapturer } = require('electron');
+  desktopCapturer, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const readline = require('readline');
@@ -41,6 +41,7 @@ const SZKRO_MOWA = require('./lib/szkro/mowa');
 const SZKRO_KLAWISZE = require('./lib/szkro/klawisze');
 const SZKRO_STRAZNIK = require('./lib/szkro/straznik');
 const SZKRO_INTERNET = require('./lib/szkro/internet');
+const SZKRO_POBIERANIE = require('./lib/szkro/pobieranie');
 
 // ---------- stałe ----------
 const SZEROKOSC_OKNA_WYSPY = 680;   // okno jest stałe i większe niż pastylka — zmienia się tylko pastylka (CSS)
@@ -78,7 +79,8 @@ const uruchomionoZAutostartu = process.argv.includes('--autostart');
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => otworzUstawienia());
+  // mały instalator SZkrO uruchamia Atola z --pobierz-szkro
+  app.on('second-instance', (_e, argumenty) => (argumenty.includes('--pobierz-szkro') ? zPobieraniemSzkro() : otworzUstawienia()));
 }
 
 const ikonaSciezka = path.join(__dirname, 'build', 'icon.png');
@@ -118,7 +120,16 @@ const aktualizator = AKT.utworz({
 // Powiadomienie "Aktualizacja gotowa" na wyspie. Pamięć zamkniętych wersji trzyma proces główny,
 // więc "Później" działa także po resecie wyspy — do następnego uruchomienia aplikacji.
 const pamiecOferty = OFERTA.pamiec();
-function biezacaOferta() { return pamiecOferty.oferta(aktualizator.stan(), U.czyPokazac(ustawienia, 'aktualizacja')); }
+// Druga propozycja na tej samej karcie: pliki SZkrO są na komputerze, a asystent nie jest podłączony.
+let szkroNaPozniej = false;                 // „Później” — do następnego uruchomienia
+function ofertaSzkro() {
+  const tak = !szkroNaPozniej && ustawienia.konfiguracjaZrobiona && !ustawienia.moduly.szkro && !ustawienia.szkro.pytano &&
+    SZKRO_SILNIK.saPliki(folderSzkro()) && !['pobieranie', 'sprawdzam', 'rozpakowuje'].includes(pobieranieSzkro.stan().etap);
+  return tak ? { rodzaj: 'szkro' } : null;
+}
+function biezacaOferta() {
+  return pamiecOferty.oferta(aktualizator.stan(), U.czyPokazac(ustawienia, 'aktualizacja')) || ofertaSzkro();
+}
 function wyslijOferte() { doWyspy('wyspa:aktualizacja', biezacaOferta()); }
 
 function zapiszUstawienia() {
@@ -463,7 +474,7 @@ function pilnujPolozenia() {
 /* ===================== okno ustawień ===================== */
 
 // samouczek === true tylko po „Zacznij” w konfiguratorze
-function otworzUstawienia(samouczek) {
+function otworzUstawienia(samouczek, sekcja) {
   // dopóki trwa konfigurator, zasobnik i drugie uruchomienie pokazują właśnie jego
   if (zyje(oknoStart)) {
     if (oknoStart.isMinimized()) oknoStart.restore();
@@ -475,6 +486,7 @@ function otworzUstawienia(samouczek) {
     if (oknoUstawien.isMinimized()) oknoUstawien.restore();
     oknoUstawien.show();
     oknoUstawien.focus();
+    if (sekcja) doUstawien('panel:sekcja', sekcja);
     return;
   }
   oknoUstawien = new BrowserWindow({
@@ -494,7 +506,8 @@ function otworzUstawienia(samouczek) {
     titleBarOverlay: { color: '#101016', symbolColor: '#c9c9d6', height: 44 },
     webPreferences: opcjeWeb
   });
-  oknoUstawien.loadFile(path.join(__dirname, 'okna', 'ustawienia.html'), samouczek === true ? { query: { samouczek: '1' } } : {});
+  const query = { ...(samouczek === true ? { samouczek: '1' } : {}), ...(sekcja ? { sekcja } : {}) };
+  oknoUstawien.loadFile(path.join(__dirname, 'okna', 'ustawienia.html'), { query });
   oknoUstawien.once('ready-to-show', () => { oknoUstawien.show(); oknoUstawien.focus(); });
   // zamknięcie ustawień nie kończy aplikacji — wyspa działa dalej w tle
   oknoUstawien.on('closed', () => {
@@ -538,6 +551,7 @@ function stanStartu() {
     moduly: ustawienia.moduly,
     przelaczniki: KONF.MODULY,
     szkroPliki: SZKRO_SILNIK.saPliki(folderSzkro()),
+    pobieranie: pobieranieSzkro.stan(),
     internet: ustawienia.szkro.internet === true
   };
 }
@@ -560,6 +574,7 @@ zeStartu('start:internet', (wartosc) => {
   zastosujUstawienia();
 });
 zeStartu('start:szkro', () => { if (SZKRO_SILNIK.saPliki(folderSzkro())) ustawModul('szkro', true); });
+zeStartu('start:pobierz', () => { pobierzSzkro(); });
 zeStartu('start:zakoncz', (zacznij) => {
   if (zacznij === true) oknoStart.once('closed', () => { if (!koniecAplikacji) otworzUstawienia(true); });
   setImmediate(() => { if (zyje(oknoStart)) oknoStart.close(); });   // najpierw odpowiedź, potem zamknięcie
@@ -572,6 +587,7 @@ function stanPanelu() {
     autostart: czyAutostart(),                 // null = niedostępny (uruchomiono z kodu, nie z instalacji)
     wyspaDziala: zyje(oknoWyspa),
     klawiszBlad: straznikKlawisza.blad(),
+    szkroPobieranie: pobieranieSzkro.stan(),
     wersja: app.getVersion(),
     nazwa: MARKA.NAZWA,
     studio: MARKA.STUDIO
@@ -984,6 +1000,12 @@ ipcMain.on('wyspa:minutnik', (_e, koniec) => ustawBudzikMinutnika(koniec));
 ipcMain.on('wyspa:aktualizacja', (_e, akcja) => {
   const o = biezacaOferta();
   if (!o || (akcja !== 'zainstaluj' && akcja !== 'pozniej')) return;
+  if (o.rodzaj === 'szkro') {
+    if (akcja === 'zainstaluj') ustawModul('szkro', true);
+    else szkroNaPozniej = true;
+    wyslijOferte();
+    return;
+  }
   pamiecOferty.zamknij(o.wersja);
   wyslijOferte();
   if (akcja === 'zainstaluj') aktualizator.zainstalujTeraz();
@@ -1048,6 +1070,27 @@ const silnikSzkro = SZKRO_SILNIK.utworz({
   // słaby komputer: między pytaniami pomocnik oddaje Windowsowi pamięć modelu
   przycinanie: { mozna: () => !!pomocnik, przytnij: (pid) => wyslijDoPomocnika('przytnij ' + pid) }
 });
+// pobieranie plików z Atola; po udanym asystent od razu się włącza
+const pobieranieSzkro = SZKRO_POBIERANIE.utworz({
+  folder: folderSzkro, dbg: (...a) => dbg(...a),
+  pobierz: (adres, opcje) => net.fetch(adres, opcje),
+  naZmiane: () => {
+    doUstawien('panel:stan', stanPanelu());
+    if (zyje(oknoStart)) oknoStart.webContents.send('start:zmiana', stanStartu());
+  }
+});
+function pobierzSzkro() {
+  return pobieranieSzkro.start().then((gotowe) => {
+    if (gotowe) ustawModul('szkro', true);
+    return gotowe;
+  });
+}
+function zPobieraniemSzkro() {
+  if (!app.isReady()) return;
+  otworzUstawienia(false, 'moduly');
+  pobierzSzkro();                    // gdy wszystko już jest, kończy się od razu i tylko włącza asystenta
+}
+
 // mowa → tekst (whisper.cpp); nagranie leży w pliku tymczasowym tylko na czas rozpoznawania
 const mowaSzkro = SZKRO_MOWA.utworz({
   folder: folderSzkro, folderTemp: () => path.join(app.getPath('temp'), 'Atol-SZkrO'), dbg: (...a) => dbg(...a)
@@ -1196,8 +1239,10 @@ ipcMain.handle('panel:stan', () => stanPanelu());
 function ustawModul(klucz, wartosc) {
   if (!U.MODULY.includes(klucz) || typeof wartosc !== 'boolean' || ustawienia.moduly[klucz] === wartosc) return false;
   ustawienia.moduly[klucz] = wartosc;
+  if (klucz === 'szkro') ustawienia.szkro.pytano = true;     // decyzja podjęta — nie pytamy na wyspie
   zapiszUstawienia();
   zastosujUstawienia();
+  if (klucz === 'szkro') wyslijOferte();
   return true;
 }
 
@@ -1253,6 +1298,11 @@ ipcMain.on('panel:szkro-glos', (_e, wartosc) => {
   zastosujUstawienia();
 });
 
+ipcMain.on('panel:szkro-pobierz', (_e, akcja) => {
+  if (akcja === 'start') pobierzSzkro();
+  else if (akcja === 'przerwij') pobieranieSzkro.przerwij();
+});
+
 ipcMain.on('panel:szkro-internet', (_e, wartosc) => {
   if (typeof wartosc !== 'boolean') return;
   ustawienia.szkro.internet = wartosc;
@@ -1296,7 +1346,8 @@ app.whenReady().then(() => {
   aktualizator.zastosuj();
   // świeża instalacja: konfigurator zamiast okna ustawień
   if (KONF.czyPokazac(ustawienia, { wymus: process.env.WYSPA_KONFIGURATOR, spakowana: app.isPackaged })) otworzKonfigurator();
-  else if (!uruchomionoZAutostartu) otworzUstawienia();
+  else if (!uruchomionoZAutostartu && !process.argv.includes('--pobierz-szkro')) otworzUstawienia();
+  if (process.argv.includes('--pobierz-szkro')) zPobieraniemSzkro();
 
   // Tryb testowy (tylko z WYSPA_DEBUG=1): pozwala z zewnątrz wstrzyknąć zdarzenie, stan multimediów itp.
   if (DEBUG) {
@@ -1308,6 +1359,8 @@ app.whenReady().then(() => {
       ekran: (ksztalt) => ekranMuzyki.otworz(ksztalt),
       oknoEkranu: () => ekranMuzyki.okno(),
       dane: (d) => { ostatnieDane = d; doWyspy('wyspa:dane', d); },
+      pobierzSzkro: () => pobierzSzkro(),
+      pobieranie: () => pobieranieSzkro.stan(),
       szkro: (tekst) => szkroWyslij(tekst),                     // → { akcja, odpowiedz } (null = moduł wyłączony)
       pelny: (v) => ustawPelnyEkran(!!v),
       pomocnik: (obiekt) => przetworzLiniePomocnika(JSON.stringify(obiekt)),   // udaje linię z pomocnika

@@ -83,6 +83,24 @@ Każda zmiana działa **od razu**, bez restartu. Ustawienia są zapisywane w `%A
 (ustawienia powiadomień z wersji 1.x są przenoszone automatycznie). Zamknięcie okna ustawień nie wyłącza wyspy.
 Całą aplikację kończy „Zakończ” w menu ikony w zasobniku.
 
+## SZkrO — asystent na wyspie (wersja beta, od 4.4)
+
+Piszesz po polsku, a SZkrO ustawia minutnik, steruje muzyką i głośnością, otwiera programy i strony, liczy,
+odpowiada na proste pytania i rozmawia. Skrót: **Ctrl+Shift+Spacja**. To mały model (ok. 4,5 mld parametrów),
+więc bywa „trochę głupi” — potrafi się mylić.
+
+- **Pobranie:** Ustawienia → Moduły → „Pobierz SZkrO” (także w konfiguratorze) albo mały instalator
+  `SZkrO-Instalator.exe`. Ok. 3,4 GB; pobieranie można przerwać i wznowić, każdy plik ma sprawdzany skrót SHA-256.
+  Pliki trafiają do `%LOCALAPPDATA%\SZkrO`.
+- **Wymagania:** ok. 4 GB wolnego miejsca; najlepiej co najmniej 8 GB RAM (model zajmuje ok. 3 GB podczas
+  odpowiadania). Na słabszym komputerze odpowiedź z modelu trwa kilka–kilkanaście sekund.
+- **Prywatność:** model i rozpoznawanie mowy działają na Twoim komputerze. Do internetu trafia tylko szukana
+  fraza (Wikipedia, Open-Meteo) — gdy włączysz „Odpowiadaj z internetu” albo poprosisz o wyszukanie.
+- **Licencje:** model bazuje na [Bielik 4.5B v3.0 Instruct](https://huggingface.co/speakleash/Bielik-4.5B-v3.0-Instruct)
+  (SpeakLeash, ACK Cyfronet AGH; Apache 2.0), dotrenowanym m.in. na zbiorze MASSIVE (CC BY 4.0). Uruchamia go
+  [llama.cpp](https://github.com/ggml-org/llama.cpp), a mowę rozpoznaje
+  [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (oba na licencji MIT).
+
 ## Muzyka i filmy — skąd są dane
 
 Wyspa czyta **systemową sesję multimediów Windows** (`GlobalSystemMediaTransportControlsSession`), tę samą,

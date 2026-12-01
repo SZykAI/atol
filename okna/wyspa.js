@@ -1552,7 +1552,13 @@
 
   function naOferte(o) {
     oferta = o || null;
-    if (oferta) $('a-opis').textContent = oferta.wersja ? 'Atol ' + oferta.wersja + ' jest już pobrany' : 'Nowa wersja jest już pobrana';
+    if (oferta) {
+      var szkro = oferta.rodzaj === 'szkro';
+      $('a-tytul').textContent = szkro ? 'Podłączyć SZkrO?' : 'Aktualizacja gotowa';
+      $('a-opis').textContent = szkro ? 'Pliki asystenta są już na komputerze'
+        : oferta.wersja ? 'Atol ' + oferta.wersja + ' jest już pobrany' : 'Nowa wersja jest już pobrana';
+      $('a-instaluj').textContent = szkro ? 'Podłącz' : 'Zainstaluj';
+    }
     if (oferta && !tOferty) tOferty = setInterval(tikOferty, 250);
     if (!oferta) { clearInterval(tOferty); tOferty = null; }
     aktualizujStan();

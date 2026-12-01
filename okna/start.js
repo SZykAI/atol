@@ -45,12 +45,19 @@
     document.querySelectorAll('.styl').forEach((s) => s.setAttribute('aria-checked', String(s.dataset.styl === stan.styl)));
     el('szkro-internet').checked = !!stan.internet;
     const wlaczony = !!stan.moduly.szkro;
-    el('szkro-wlacz').hidden = !stan.szkroPliki || wlaczony;
-    el('szkro-pozniej').textContent = wlaczony ? 'Dalej' : 'Zrób to później';
-    el('szkro-pozniej').classList.toggle('glowny', wlaczony);
+    const p = stan.pobieranie;
+    const trwa = ['pobieranie', 'sprawdzam', 'rozpakowuje'].includes(p.etap);
+    const procent = p.razem ? Math.floor(100 * p.pobrane / p.razem) : 0;
+    el('szkro-wlacz').hidden = !stan.szkroPliki || wlaczony || trwa;
+    el('szkro-pobierz').hidden = stan.szkroPliki || wlaczony || trwa;
+    el('szkro-pobierz').textContent = p.etap === 'blad' || p.etap === 'przerwane' ? 'Wznów pobieranie' : 'Pobierz SZkrO';
+    el('szkro-pozniej').textContent = wlaczony || trwa ? 'Dalej' : 'Zrób to później';
+    el('szkro-pozniej').classList.toggle('glowny', wlaczony || trwa);
     el('szkro-opis').textContent = wlaczony ? 'SZkrO jest włączony. Skrót: Ctrl+Shift+Spacja.'
-      : stan.szkroPliki ? 'Pliki modelu są już na tym komputerze.'
-        : 'Pobieranie SZkrO z aplikacji nie jest jeszcze dostępne. Gdy pliki będą na komputerze, włączysz go w ustawieniach.';
+      : trwa ? (p.etap === 'pobieranie' ? 'Pobieram: ' + procent + '%. ' : 'Sprawdzam pliki… ') + 'Idź dalej, pobieranie trwa w tle, a SZkrO włączy się sam.'
+        : p.etap === 'blad' ? p.blad
+          : stan.szkroPliki ? 'Pliki modelu są już na tym komputerze.'
+            : 'Beta. Bazuje na Bielik 4.5B v3.0 Instruct (SpeakLeash, ACK Cyfronet AGH), Apache 2.0. Możesz pobrać też później w ustawieniach.';
   }
 
   document.querySelectorAll('[data-dalej]').forEach((b) => b.addEventListener('click', () => idz(numer + 1)));
@@ -63,7 +70,9 @@
     pokaz(stan);
     if (stan && stan.moduly.szkro) idz(numer + 1);
   });
+  el('szkro-pobierz').addEventListener('click', async () => pokaz(await window.start.pobierz()));
   el('koniec').addEventListener('click', () => window.start.zakoncz(true));
+  window.start.naZmiane(pokaz);
 
   window.start.stan().then(pokaz);
   // klatka przerwy, żeby pierwszy krok też wjechał z animacją

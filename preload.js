@@ -84,5 +84,7 @@ contextBridge.exposeInMainWorld('panel', {
   ustawSzkroKlawisz: (kod) => ipcRenderer.send('panel:szkro-klawisz', Number(kod)),   // 0 = usuń
   lapSzkroKlawisz: (trwa) => ipcRenderer.send('panel:szkro-lapanie', !!trwa),
   ustawSzkroGlos: (wartosc) => ipcRenderer.send('panel:szkro-glos', !!wartosc),
-  ustawSzkroInternet: (wartosc) => ipcRenderer.send('panel:szkro-internet', !!wartosc)
+  ustawSzkroInternet: (wartosc) => ipcRenderer.send('panel:szkro-internet', !!wartosc),
+  pobierzSzkro: (akcja) => ipcRenderer.send('panel:szkro-pobierz', String(akcja)),   // 'start' | 'przerwij'
+  naSekcje: nasluch('panel:sekcja')
 });

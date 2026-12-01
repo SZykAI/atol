@@ -299,3 +299,10 @@ body.wylaczona .ekran .ekran-wyspa { opacity: 0; transform: translateY(-26px) sc
 .sam-przyciski button { border: 0; border-radius: 9px; padding: 8px 14px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .sam-pomin { background: transparent; color: var(--szary); margin-right: auto; }
 .sam-dalej { background: #7c6cff; color: #fff; }
+
+/* pasek pobierania SZkrO */
+.pobieranie-pasek { height: 6px; margin: 0 18px 16px; border-radius: 6px; background: var(--linia); overflow: hidden; }
+.pobieranie-pasek[hidden] { display: none; }
+.pobieranie-pasek i { display: block; height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, var(--akcent), var(--akcent-2)); transition: width .4s linear; }
+#szkro-pobieranie[hidden] { display: none; }
+#szkro-pobieranie { margin-top: 14px; }

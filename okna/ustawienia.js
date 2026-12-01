@@ -65,7 +65,9 @@
 
   var startowa = 'wyspa';
   try { startowa = localStorage.getItem('atol-sekcja') || 'wyspa'; } catch (e) { /* domyślna */ }
+  startowa = new URLSearchParams(location.search).get('sekcja') || startowa;
   pokazSekcje(startowa, true);
+  window.panel.naSekcje(function (nazwa) { pokazSekcje(nazwa); });
   window.addEventListener('resize', function () {
     przesunWskaznik(document.querySelector('.menu-poz[aria-current="true"]'), true);
   });
@@ -175,6 +177,41 @@
     { nazwa: 'Odpowiadaj z internetu', opis: 'Także na „co to jest…” i „pogoda w…” — fraza albo miejscowość trafia do Wikipedii lub Open-Meteo. ' +
       '„Wyszukaj w necie…” robi to zawsze', ikona: 'iskra', kolor: 'fiolet' },
     'szkro-internet', function (v) { api.ustawSzkroInternet(v); }));
+
+  /* ---------- pobieranie SZkrO ---------- */
+  var wierszPobierania = wiersz({ nazwa: 'Pobierz SZkrO 1.0 (beta)', ikona: 'pobierz', kolor: 'fiolet' }, 'szkro-pobierz', function () {});
+  wierszPobierania.querySelector('.przelacznik').remove();
+  var bPobierz = document.createElement('button');
+  bPobierz.type = 'button';
+  bPobierz.className = 'btn';
+  bPobierz.id = 'szkro-pobierz';
+  wierszPobierania.appendChild(bPobierz);
+  var pasekPobierania = document.createElement('div');
+  pasekPobierania.className = 'pobieranie-pasek';
+  pasekPobierania.appendChild(document.createElement('i'));
+  $('szkro-pobieranie').appendChild(wierszPobierania);
+  $('szkro-pobieranie').appendChild(pasekPobierania);
+  bPobierz.addEventListener('click', function () { api.pobierzSzkro(bPobierz.dataset.akcja); });
+
+  function pokazPobieranie(p) {
+    $('szkro-pobieranie').hidden = !p || (p.komplet && p.etap !== 'rozpakowuje');
+    if (!p) return;
+    var trwa = p.etap === 'pobieranie' || p.etap === 'sprawdzam' || p.etap === 'rozpakowuje';
+    var procent = p.razem ? Math.floor(100 * p.pobrane / p.razem) : 0;
+    var gb = function (n) { return (n / 1e9).toFixed(2).replace('.', ','); };
+    var opis = 'Asystent działa na Twoim komputerze. Do pobrania ok. ' + gb(p.razem) + ' GB. Bazuje na modelu Bielik 4.5B v3.0 Instruct ' +
+      '(SpeakLeash, ACK Cyfronet AGH), licencja Apache 2.0.';
+    if (p.etap === 'pobieranie') opis = 'Pobieram (' + p.co + '): ' + gb(p.pobrane) + ' z ' + gb(p.razem) + ' GB — ' + procent + '%. Można zamknąć to okno.';
+    else if (p.etap === 'sprawdzam') opis = 'Sprawdzam pobrany plik (' + p.co + ')…';
+    else if (p.etap === 'rozpakowuje') opis = 'Rozpakowuję (' + p.co + ')…';
+    else if (p.etap === 'przerwane') opis = 'Wstrzymane na ' + procent + '%. Pobrana część zostaje na dysku.';
+    else if (p.etap === 'blad') opis = p.blad;
+    wierszPobierania.querySelector('.tekst span').textContent = opis;
+    bPobierz.dataset.akcja = trwa ? 'przerwij' : 'start';
+    bPobierz.textContent = trwa ? 'Wstrzymaj' : p.etap === 'przerwane' || p.etap === 'blad' ? 'Wznów' : 'Pobierz';
+    pasekPobierania.hidden = !trwa && p.etap !== 'przerwane';
+    pasekPobierania.firstChild.style.width = procent + '%';
+  }
 
   function opiszKlawisz(komunikat) {
     bUstaw.textContent = lapie ? 'Anuluj' : 'Ustaw';
@@ -337,6 +374,8 @@
     MODULY.forEach(function (m) { $('modul-' + m.klucz).setAttribute('aria-checked', String(!!u.moduly[m.klucz])); });
     POWIADOMIENIA.forEach(function (p) { $('pow-' + p.klucz).setAttribute('aria-checked', String(!!u.powiadomienia[p.klucz])); });
     $('dzwiek-minutnika').setAttribute('aria-checked', String(!u.minutnik || u.minutnik.dzwiek !== false));
+
+    pokazPobieranie(s.szkroPobieranie);
 
     var szkro = u.szkro || {};
     if (!u.moduly.szkro) koniecLapania(0);
