@@ -72,6 +72,12 @@
   });
   el('szkro-pobierz').addEventListener('click', async () => pokaz(await window.start.pobierz()));
   el('koniec').addEventListener('click', () => window.start.zakoncz(true));
+  document.querySelectorAll('[data-jezyk]').forEach((b) => {
+    const wybrany = b.dataset.jezyk === window.jezykAtola();
+    b.setAttribute('aria-checked', String(wybrany));
+    b.classList.toggle('glowny', wybrany);
+    b.addEventListener('click', () => window.start.jezyk(b.dataset.jezyk));
+  });
   window.start.naZmiane(pokaz);
 
   window.start.stan().then(pokaz);

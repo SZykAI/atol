@@ -6,6 +6,10 @@
 
 ; Instalacja / aktualizacja: usuń skróty ze starą nazwą "Wyspa" (wskazywałyby na usunięty Wyspa.exe)
 !macro customInstall
+  ; język wybrany na początku instalacji; aplikacja czyta go jako domyślny (cicha aktualizacja nic nie zmienia)
+  ${ifNot} ${Silent}
+    WriteRegStr HKCU "Software\SZykAI\Atol" "Jezyk" "$LANGUAGE"
+  ${endIf}
   Delete "$DESKTOP\Wyspa.lnk"
   Delete "$SMPROGRAMS\Wyspa.lnk"
 !macroend

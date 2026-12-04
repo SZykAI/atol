@@ -7,6 +7,8 @@
  */
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
+contextBridge.exposeInMainWorld('jezykAtola', () => ipcRenderer.sendSync('jezyk'));
+
 const nasluch = (kanal) => (callback) => ipcRenderer.on(kanal, (_e, dane) => callback(dane));
 
 contextBridge.exposeInMainWorld('wyspa', {
@@ -72,6 +74,7 @@ contextBridge.exposeInMainWorld('ekran', {
 
 contextBridge.exposeInMainWorld('panel', {
   stan: () => ipcRenderer.invoke('panel:stan'),
+  ustawJezyk: (jezyk) => ipcRenderer.send('panel:jezyk', String(jezyk)),
   naStan: nasluch('panel:stan'),
   ustawModul: (klucz, wartosc) => ipcRenderer.send('panel:modul', String(klucz), !!wartosc),
   ustawPowiadomienie: (klucz, wartosc) => ipcRenderer.send('panel:powiadomienie', String(klucz), !!wartosc),

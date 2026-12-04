@@ -22,6 +22,7 @@ const si = require('systeminformation');   // bateria i procesor
 const loudness = require('loudness');       // głośność systemowa w Windows
 const { utworzDetektor } = require('./lib/zdarzenia');
 const U = require('./lib/ustawienia');
+const { tlumacz } = require('./okna/jezyk');
 const KONF = require('./lib/konfigurator');
 const S = require('./lib/schowek');
 const MARKA = require('./lib/marka');
@@ -107,7 +108,40 @@ function wczytajUstawienia() {
   try { tekst = fs.readFileSync(plikUstawien(), 'utf8'); }
   catch (e) { if (e.code === 'ENOENT') tekst = null; }
   ustawienia = KONF.wczytaj(tekst);      // brak pliku lub uszkodzony — domyślne
+  if (!ustawienia.jezyk) ustawienia.jezyk = domyslnyJezyk(tekst === null);
 }
+
+/* ========================== język ========================== */
+
+// wybór z instalatora; bez niego: nowa instalacja idzie za językiem Windows, dotychczasowi zostają przy polskim
+function domyslnyJezyk(nowa) {
+  if (app.isPackaged) {
+    try {
+      const w = require('child_process').execFileSync('reg', ['query', 'HKCU\\Software\\SZykAI\\Atol', '/v', 'Jezyk'], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+      if (/\b1045\b/.test(w)) return 'pl';
+      if (/\b1033\b/.test(w)) return 'en';
+    } catch (e) { /* brak wpisu */ }
+  }
+  return !nowa || app.getLocale().startsWith('pl') ? 'pl' : 'en';
+}
+const T = (s) => (ustawienia.jezyk === 'en' ? tlumacz(s) : s);
+
+ipcMain.on('jezyk', (e) => { e.returnValue = ustawienia.jezyk; });
+
+// zmiana języka: zapis, nowe menu w zasobniku i przeładowanie otwartych okien
+function ustawJezyk(jezyk) {
+  if ((jezyk !== 'pl' && jezyk !== 'en') || jezyk === ustawienia.jezyk) return;
+  ustawienia.jezyk = jezyk;
+  zapiszUstawienia();
+  odswiezTacke();
+  if (tacka) tacka.setToolTip(MARKA.NAZWA + T(' — kliknij, żeby otworzyć ustawienia'));
+  setImmediate(() => {
+    for (const okno of [oknoStart, oknoUstawien]) if (zyje(okno)) okno.webContents.reload();
+    if (zyje(oknoWyspa)) resetujWyspe();
+  });
+}
+ipcMain.on('panel:jezyk', (e, jezyk) => { if (zyje(oknoUstawien) && e.sender === oknoUstawien.webContents) ustawJezyk(jezyk); });
+ipcMain.on('start:jezyk', (e, jezyk) => { if (zyje(oknoStart) && e.sender === oknoStart.webContents) ustawJezyk(jezyk); });
 
 // Aktualizacje z GitHub Releases (tylko w zainstalowanej aplikacji; błędy sieci są ciche)
 const aktualizator = AKT.utworz({
@@ -376,7 +410,7 @@ function odswiezWidocznoscWyspy() {
 // Cały ekran z okładką, sterowaniem i tekstem (lib/ekran.js, okna/ekran.*). Otwiera go klik w okładkę.
 const ekranMuzyki = EKRAN.utworz({
   BrowserWindow, screen,
-  opcje: { title: MARKA.NAZWA + ' — ekran muzyki', icon: ikonaSciezka, webPreferences: opcjeWeb },
+  opcje: { title: MARKA.NAZWA + ' — ekran muzyki'   /* przed wczytaniem ustawień */, icon: ikonaSciezka, webPreferences: opcjeWeb },
   strona: path.join(__dirname, 'okna', 'ekran.html'),
   // rozwinięta wyspa oddaje fokus PRZED pokazaniem ekranu (później mogłaby go ekranowi odebrać),
   // a jej treść gaśnie — zostaje czarny kształt, z którego wyrośnie ekran
@@ -601,14 +635,14 @@ function odswiezTacke() {
   if (!tacka) return;
   const dziala = zyje(oknoWyspa);
   tacka.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Ustawienia', click: otworzUstawienia },
+    { label: T('Ustawienia'), click: otworzUstawienia },
     { type: 'separator' },
     dziala
-      ? { label: 'Wyłącz wyspę', click: () => wylaczWyspe() }
-      : { label: 'Uruchom wyspę', click: uruchomWyspe },
-    { label: 'Resetuj wyspę', click: resetujWyspe },
+      ? { label: T('Wyłącz wyspę'), click: () => wylaczWyspe() }
+      : { label: T('Uruchom wyspę'), click: uruchomWyspe },
+    { label: T('Resetuj wyspę'), click: resetujWyspe },
     { type: 'separator' },
-    { label: 'Zakończ', click: () => app.quit() }
+    { label: T('Zakończ'), click: () => app.quit() }
   ]));
 }
 
@@ -618,7 +652,7 @@ function utworzTacke() {
   let ikona = nativeImage.createFromPath(path.join(__dirname, 'build', 'tray.png'));
   if (ikona.isEmpty()) ikona = nativeImage.createFromPath(ikonaSciezka).resize({ width: 16, height: 16 });
   tacka = new Tray(ikona);
-  tacka.setToolTip(MARKA.NAZWA + ' — kliknij, żeby otworzyć ustawienia');
+  tacka.setToolTip(MARKA.NAZWA + T(' — kliknij, żeby otworzyć ustawienia'));
   tacka.on('click', otworzUstawienia);       // lewy klik w ikonę = ustawienia
   odswiezTacke();
 }

@@ -11,6 +11,10 @@
   <main>
     <section class="krok aktywny" aria-labelledby="t0">
       <img class="ikona" src="../build/icon.png" alt="" style="--i:0">
+      <div class="jezyki" role="radiogroup" aria-label="Język / Language" data-bez-tlumaczenia style="display:flex;gap:10px;justify-content:center;margin-bottom:14px;--i:1">
+        <button role="radio" data-jezyk="pl">Polski</button>
+        <button role="radio" data-jezyk="en">English</button>
+      </div>
       <h1 id="t0" tabindex="-1" style="--i:1">Witaj w Atolu</h1>
       <p class="wstep" style="--i:2">Mała wyspa na górze ekranu: muzyka, pliki i powiadomienia zawsze pod ręką. Ustawienie zajmie chwilę.</p>
       <div class="akcje" style="--i:3"><button class="glowny" data-dalej>Zaczynamy</button></div>
@@ -73,6 +77,8 @@
     <div class="kropki" aria-hidden="true"></div>
     <span>studio SZykAI</span>
   </footer>
+  <script src="en.js"></script>
+  <script src="jezyk.js"></script>
   <script src="start.js"></script>
 </body>
 </html>

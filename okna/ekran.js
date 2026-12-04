@@ -34,7 +34,7 @@
   /* ====================== zegar ====================== */
   function tikZegara() {
     var d = new Date();
-    var data = d.toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' });
+    var data = d.toLocaleDateString(document.documentElement.lang === 'en' ? 'en-GB' : 'pl-PL', { weekday: 'long', day: 'numeric', month: 'long' });
     $('data').textContent = data.charAt(0).toUpperCase() + data.slice(1);
     $('zegar').textContent = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
     setTimeout(tikZegara, 1000 - d.getMilliseconds() + 10);

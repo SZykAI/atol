@@ -272,6 +272,11 @@
 
   /* ====================== przyciski i przełączniki ====================== */
 
+  document.querySelectorAll('[data-jezyk]').forEach(function (b) {
+    b.disabled = b.dataset.jezyk === window.jezykAtola();
+    b.addEventListener('click', function () { api.ustawJezyk(b.dataset.jezyk); });
+  });
+
   $('autostart').addEventListener('click', function () {
     var nowa = this.getAttribute('aria-checked') !== 'true';
     this.setAttribute('aria-checked', String(nowa));

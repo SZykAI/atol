@@ -1,6 +1,6 @@
 {
   "name": "wyspa",
-  "version": "4.4.1",
+  "version": "4.4.2",
   "description": "Atol — dynamiczna wyspa na górze ekranu Windows (muzyka jak w iPhonie, bateria, głośność, procesor, minutnik). Studio SZykAI.",
   "main": "main.js",
   "author": "studio SZykAI",
@@ -43,6 +43,8 @@
     },
     "nsis": {
       "oneClick": true,
+      "displayLanguageSelector": true,
+      "installerLanguages": ["pl_PL", "en_US"],
       "perMachine": false,
       "runAfterFinish": true,
       "createDesktopShortcut": true,
