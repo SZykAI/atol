@@ -1,6 +1,11 @@
 // Słownik polski -> angielski (build/napisy-en.mjs; poprawki można wpisywać ręcznie).
 (function () {
 const S = {
+ "Dodatki": "Extras",
+ "Nie zasłaniaj kart": "Don't cover tabs",
+ "Przy zmaksymalizowanym oknie wyspa zwija się do cienkiej kreski. Najedź myszą, żeby wróciła": "With a maximized window the island shrinks to a thin line. Hover to bring it back",
+ "Zegar na wyspie": "Clock on the island",
+ "Godzina na wyspie, gdy nic nie gra i nie liczy minutnik": "Shows the time when nothing is playing and no timer is running",
  "Stan wyspy i jej wygląd": "Island status and appearance",
  "Także na „co to jest…” i „pogoda w…” — fraza albo miejscowość trafia do Wikipedii lub Open-Meteo. „Wyszukaj w necie…” robi to zawsze": "Also for “co to jest…” and “pogoda w…” (SZkrO understands Polish only): the phrase or town is sent to Wikipedia or Open-Meteo. “Wyszukaj w necie…” always does this",
  "bez synchronizacji": "Not synced",

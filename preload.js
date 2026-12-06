@@ -14,6 +14,7 @@ const nasluch = (kanal) => (callback) => ipcRenderer.on(kanal, (_e, dane) => cal
 contextBridge.exposeInMainWorld('wyspa', {
   start: () => ipcRenderer.invoke('wyspa:start'),            // ustawienia + ostatnie dane + multimedia
   naUstawienia: nasluch('wyspa:ustawienia'),
+  naZmaks: nasluch('wyspa:zmaks'),
   naWidocznosc: nasluch('wyspa:widocznosc'),                 // true = pokaż (wysuń), false = schowaj
   naZwin: nasluch('wyspa:zwin'),                             // klik poza rozwiniętą wyspą
   ignorujMysz: (ignoruj) => ipcRenderer.send('wyspa:ignoruj-mysz', !!ignoruj),
@@ -80,6 +81,10 @@ contextBridge.exposeInMainWorld('panel', {
   ustawPowiadomienie: (klucz, wartosc) => ipcRenderer.send('panel:powiadomienie', String(klucz), !!wartosc),
   ustawAutostart: (wartosc) => ipcRenderer.send('panel:autostart', !!wartosc),
   ustawWyglad: (styl) => ipcRenderer.send('panel:wyglad', String(styl)),     // 'pastylka' | 'notch'
+  ustawDodatek: (klucz, wartosc) => ipcRenderer.send('panel:dodatek', String(klucz), !!wartosc),
+  ustawMaterial: (m) => ipcRenderer.send('panel:material', String(m)),       // 'czarny' | 'szklo'
+  wrocDoStabilnej: () => ipcRenderer.invoke('beta:wroc'),                    // tylko w becie
+  naBetaPostep: nasluch('beta:postep'),
   ustawAktualizacje: (wartosc) => ipcRenderer.send('panel:aktualizacje', !!wartosc),
   ustawDzwiekMinutnika: (wartosc) => ipcRenderer.send('panel:dzwiek-minutnika', !!wartosc),
   aktualizuj: (akcja) => ipcRenderer.send('panel:aktualizuj', String(akcja)),   // 'sprawdz' | 'zainstaluj'

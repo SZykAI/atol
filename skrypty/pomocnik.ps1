@@ -80,6 +80,16 @@ public static class WyspaPelnyEkran {
     const uint MONITOR_DEFAULTTONEAREST = 2;
     const uint MONITORINFOF_PRIMARY = 1;
 
+    // true = okno na wierzchu jest zmaksymalizowane na GŁÓWNYM monitorze (np. przeglądarka z kartami u góry)
+    public static bool Zmaksymalizowane() {
+        IntPtr h = GetForegroundWindow();
+        if (h == IntPtr.Zero || !IsWindowVisible(h) || !IsZoomed(h)) return false;
+        MONITORINFO mi = new MONITORINFO();
+        mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+        if (!GetMonitorInfo(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), ref mi)) return false;
+        return (mi.dwFlags & MONITORINFOF_PRIMARY) != 0;
+    }
+
     // true = na GŁÓWNYM monitorze (tam jest wyspa) działa coś na pełnym ekranie
     public static bool Sprawdz() {
         // Gra w "wyłącznym" pełnym ekranie (Direct3D) albo tryb prezentacji — system mówi to wprost
@@ -324,8 +334,60 @@ function PobierzOkladke($wlasciwosci) {
     }
 }
 
+# ---------- VLC ----------
+# VLC 3 nie zgłasza się do multimediów Windows, więc bierzemy tytuł jego okna, a sterujemy komunikatem
+# WM_APPCOMMAND wysłanym tylko do tego okna. Czy gra, zgadujemy po dźwięku (2 s ciszy = pauza).
+$script:vlcOkno = [IntPtr]::Zero
+$script:vlcAktywny = $false
+$script:vlcCisza = 0
+
+function OdczytajVlc {
+    foreach ($p in [System.Diagnostics.Process]::GetProcessesByName('vlc')) {
+        # sam program bez pliku ma tytuł bez myślnika — wtedy nic nie pokazujemy
+        if ($p.MainWindowTitle -match '^(.+) - (VLC media player|Odtwarzacz multimedialny VLC)$') {
+            $nazwa = $Matches[1] -replace '[.](mp3|mp4|mkv|avi|flac|wav|m4a|ogg|opus|webm|mov|wmv|aac)$', ''
+            $script:vlcOkno = $p.MainWindowHandle
+            if ($script:systemDostepny -and [WyspaSystem]::Szczyt() -eq 0) { $script:vlcCisza++ } else { $script:vlcCisza = 0 }
+            $czesci = $nazwa -split ' - ', 2
+            $wykonawca = 'VLC'; $tytul = $nazwa
+            if ($czesci.Count -eq 2) { $wykonawca = $czesci[0]; $tytul = $czesci[1] }
+            return @{
+                typ = 'media'; aktywna = $true; gra = ($script:vlcCisza -lt 4)
+                tytul = $tytul; wykonawca = $wykonawca; album = ''; zrodlo = 'vlc.exe'; klucz = 'vlc.exe|' + $nazwa
+                pozycja = 0; dlugosc = 0; poprzedni = $true; nastepny = $true; przewijanie = $false
+            }
+        }
+    }
+    return $null
+}
+
+function KomendaVlc([int]$kod) {
+    if (-not ('WyspaVlc' -as [type])) {
+        DodajTyp 'vlc' @'
+using System;
+using System.Runtime.InteropServices;
+public static class WyspaVlc {
+    [DllImport("user32.dll")] public static extern bool SendNotifyMessage(IntPtr okno, uint msg, IntPtr w, IntPtr l);
+}
+'@
+    }
+    $null = [WyspaVlc]::SendNotifyMessage($script:vlcOkno, 0x319, $script:vlcOkno, [IntPtr]($kod * 65536))
+}
+
 function OdczytajMedia {
     $s = WybierzSesje
+    $script:vlcAktywny = $false
+    # coś gra przez Windows (np. przeglądarka) — to ma pierwszeństwo przed VLC
+    if (-not $s -or $s.GetPlaybackInfo().PlaybackStatus.ToString() -ne 'Playing') {
+        $vlc = OdczytajVlc
+        if ($vlc) {
+            $script:vlcAktywny = $true
+            $script:sesja = $null
+            $script:ostatniKlucz = $vlc.klucz
+            $script:nrSprawdzenia = $script:SPRAWDZENIA_OKLADKI.Count
+            return $vlc
+        }
+    }
     $script:sesja = $s
     if (-not $s) { return @{ typ = 'media'; aktywna = $false } }
 
@@ -416,6 +478,14 @@ public static class WyspaPamiec {
             return
         }
     }
+    if ($script:vlcAktywny) {
+        switch ($komenda) {                      # numery APPCOMMAND_MEDIA_*
+            'toggle' { KomendaVlc 14 }
+            'next'   { KomendaVlc 11 }
+            'prev'   { KomendaVlc 12 }
+        }
+        return
+    }
     $s = $script:sesja
     if (-not $s) { return }
     if ($komenda -match '^seek (\d{1,7}(\.\d{1,3})?)$') {
@@ -443,8 +513,10 @@ $wejscie = New-Object System.IO.StreamReader([Console]::OpenStandardInput(), (Ne
 $czytaj = $wejscie.ReadLineAsync()
 $zegar = [System.Diagnostics.Stopwatch]::StartNew()
 $nastepnyMedia = 0
+$nastepneSprzatanie = 15000
 $nastepnyPelny = 0
 $ostatniPelny = $null
+$ostatnieZmaks = $null
 $nastepnySystem = 0
 $ostatniaGlosnosc = $null
 $ostatnieZasilanie = $null
@@ -477,6 +549,8 @@ while ($true) {
         try {
             $pelny = [WyspaPelnyEkran]::Sprawdz()
             if ($pelny -ne $ostatniPelny) { $ostatniPelny = $pelny; Wyslij @{ typ = 'pelny'; wartosc = $pelny } }
+            $zmaks = [WyspaPelnyEkran]::Zmaksymalizowane()
+            if ($zmaks -ne $ostatnieZmaks) { $ostatnieZmaks = $zmaks; Wyslij @{ typ = 'zmaks'; wartosc = $zmaks } }
         } catch { }
     }
 
@@ -501,9 +575,17 @@ while ($true) {
 
     if ($script:mediaDostepne -and $script:mediaWlaczone -and $teraz -ge $nastepnyMedia) {
         $nastepnyMedia = $teraz + 500
-        try { Wyslij (OdczytajMedia) }
+        try {
+            $stanMediow = OdczytajMedia
+            if (-not $stanMediow.gra) { $nastepnyMedia = $teraz + 1000 }   # nic nie gra: wystarczy co sekundę
+            Wyslij $stanMediow
+        }
         catch { Wyslij @{ typ = 'media'; aktywna = $false; blad = $_.Exception.Message } }
     }
 
-    Start-Sleep -Milliseconds 50
+    # oddaj pamięć po odczytach i okładkach
+    if ($teraz -ge $nastepneSprzatanie) { $nastepneSprzatanie = $teraz + 60000; [GC]::Collect() }
+
+    # słupki potrzebują gęstej pętli; bez nich procesor budzimy dwa razy rzadziej
+    Start-Sleep -Milliseconds $(if ($script:poziomWlaczony) { 50 } else { 100 })
 }

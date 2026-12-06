@@ -94,6 +94,23 @@
               <span>Przyczepiony do krawędzi, wysuwa się spod niej</span>
             </button>
           </div>
+
+          <h2>Dodatki</h2>
+          <div class="karta lista" id="dodatki"></div>
+
+          <h2>Materiał <span class="beta-znacznik">beta</span></h2>
+          <div class="style" role="radiogroup" aria-label="Materiał wyspy">
+            <button type="button" class="styl" role="radio" aria-checked="true" data-material="czarny">
+              <span class="styl-podglad" aria-hidden="true"><span class="p-czarny"></span></span>
+              <strong>Czarny</strong>
+              <span>Klasyczna, głęboka czerń</span>
+            </button>
+            <button type="button" class="styl" role="radio" aria-checked="false" data-material="szklo">
+              <span class="styl-podglad" aria-hidden="true"><span class="p-szklo"></span></span>
+              <strong>Szkło</strong>
+              <span>Półprzezroczyste, z połyskiem i jasną krawędzią</span>
+            </button>
+          </div>
         </section>
 
         <!-- ===== MODUŁY ===== -->
@@ -173,6 +190,16 @@
                 <span id="akt-status">—</span>
               </div>
               <button type="button" class="btn" id="btn-aktualizuj">Sprawdź aktualizacje</button>
+            </div>
+          </div>
+          <div class="karta lista" id="beta-karta" hidden>
+            <div class="wiersz">
+              <span class="ikona zielony"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/></svg></span>
+              <div class="tekst">
+                <strong>Wersja beta</strong>
+                <span id="beta-status">Dopóki ta beta jest zainstalowana, wydany Atol jest zablokowany. Przycisk usuwa betę i wraca do wydanej wersji.</span>
+              </div>
+              <button type="button" class="btn" id="btn-wroc">Wróć do wydanej wersji</button>
             </div>
           </div>
           <div class="karta lista cechy">

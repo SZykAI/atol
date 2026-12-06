@@ -513,3 +513,36 @@ body.notch .rozw.szkro.sk-glos { padding-top: 4px; }
   .rozw.upuszczanie .sch-upusc .sch-strzalka, .sch-plik.nowy, .minutnik.edycja .m-edytor { animation: none; }
 }
 .rozw.sk-glos .kropki { display: none; }   /* w pastylce z falą nie ma miejsca na kropki */
+
+/* ---------- materiał SZKŁO (4.5 beta, wersja 3): zwinięta wyspa jest czarna; rozwinięta ma przy dolnej krawędzi szklany zanik
+   (czerń przechodzi w półprzezroczyste, chłodne szkło) z jasnym błyskiem na samej krawędzi. --wys = wysokość pastylki (wyspa.js). ---------- */
+@property --glass { syntax: '<number>'; inherits: false; initial-value: 0; }
+body.szklo #wyspa {
+  --wys: 34px;
+  transition: --glass .5s ease;
+  background: linear-gradient(180deg,
+    #000 0,
+    #000 calc(var(--wys) - 96px),
+    rgba(calc(6 * var(--glass)), calc(10 * var(--glass)), calc(24 * var(--glass)), calc(1 - .55 * var(--glass))) calc(var(--wys) - 44px),
+    rgba(calc(70 * var(--glass)), calc(105 * var(--glass)), calc(190 * var(--glass)), calc(1 - .72 * var(--glass))) calc(var(--wys) - 8px),
+    rgba(calc(235 * var(--glass)), calc(244 * var(--glass)), calc(255 * var(--glass)), calc(1 - .45 * var(--glass))) calc(var(--wys) - 1.5px),
+    rgba(calc(255 * var(--glass)), calc(255 * var(--glass)), calc(255 * var(--glass)), calc(1 - .2 * var(--glass))) var(--wys));
+}
+body.szklo #scena.cien #wyspa { --glass: 1; }
+/* jasny błysk tuż pod dolną krawędzią (przesunięty cień idzie za wyciętym kształtem) + miękki cień */
+body.szklo #scena.cien { filter: drop-shadow(0 1px 0 rgba(255, 255, 255, .55)) drop-shadow(0 14px 26px rgba(0, 0, 0, .45)); }
+
+/* ===== 4.5: zegar w spoczynku i kreska przy zmaksymalizowanym oknie ===== */
+#zegar { position: absolute; left: 0; top: 0; width: 640px; height: 34px; display: flex; align-items: center; justify-content: center;
+  font-size: 13.5px; font-weight: 600; color: #f2f2f7; font-variant-numeric: tabular-nums; pointer-events: none; opacity: 0; transform: scale(.8);
+  transition: opacity .25s, transform .35s cubic-bezier(.3, 1.4, .5, 1); }
+body.z-zegarem:not(.kreska) #wyspa[data-stan="pusta"] #zegar { opacity: 1; transform: none; }
+#wyspa { transition: top .25s; }
+body.kreska #wyspa { top: 0; }
+body.kreska #kompakt { visibility: hidden; }
+
+/* 4.5: obwódka (drop-shadow na rodzicu idzie za wyciętym kształtem, także za kreską i notchem) */
+#scena, #scena.cien, body.szklo #scena.cien { --ob: drop-shadow(0 0 .7px var(--obwodka, #7d7d8a)) drop-shadow(0 0 .7px var(--obwodka, #7d7d8a)); }
+body #scena { filter: var(--ob); }
+body #scena.cien { filter: var(--ob) drop-shadow(0 10px 22px rgba(0, 0, 0, .45)); }
+body.szklo #scena.cien { filter: var(--ob) drop-shadow(0 14px 26px rgba(0, 0, 0, .45)); }

@@ -12,7 +12,7 @@
  * i asystent SZkrO (lokalny model, lib/szkro/).
  */
 const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, shell, globalShortcut, session,
-  desktopCapturer, net } = require('electron');
+  desktopCapturer, net, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const readline = require('readline');
@@ -27,6 +27,7 @@ const KONF = require('./lib/konfigurator');
 const S = require('./lib/schowek');
 const MARKA = require('./lib/marka');
 const AKT = require('./lib/aktualizacje');
+const STABILNA = require('./lib/stabilna');
 const OFERTA = require('./lib/oferta');
 const { utworzFiltrGrania } = require('./lib/granie');
 const { utworzFiltrPozycji, moznaPrzewinac } = require('./lib/przewijanie');
@@ -90,7 +91,8 @@ const opcjeWeb = {
   preload: path.join(__dirname, 'preload.js'),
   contextIsolation: true,
   nodeIntegration: false,
-  sandbox: true
+  sandbox: true,
+  spellcheck: false           // nie ma gdzie pisać dłuższych tekstów — bez słownika mniej pamięci
 };
 
 function zyje(okno) { return okno && !okno.isDestroyed(); }
@@ -147,7 +149,7 @@ ipcMain.on('start:jezyk', (e, jezyk) => { if (zyje(oknoStart) && e.sender === ok
 const aktualizator = AKT.utworz({
   app,
   dbg: (...a) => dbg(...a),
-  czyWlaczone: () => ustawienia.aktualizacje !== false,
+  czyWlaczone: () => !MARKA.BETA && ustawienia.aktualizacje !== false,   // beta nie aktualizuje się sama (latest.yml jest stabilny)
   naZmiane: () => { doUstawien('panel:stan', stanPanelu()); wyslijOferte(); }
 });
 
@@ -296,7 +298,7 @@ function przeniesStareAutostarty() {
 // Przy pierwszym uruchomieniu zainstalowanej aplikacji włączamy autostart (domyślnie: tak).
 // Później już nie dotykamy — decyduje przełącznik w ustawieniach.
 function autostartDomyslny() {
-  if (!autostartDostepny() || ustawienia.autostartUstawiony) return;
+    if (!autostartDostepny() || ustawienia.autostartUstawiony) return;
   ustawAutostart(true);
   ustawienia.autostartUstawiony = true;
   zapiszUstawienia();
@@ -376,6 +378,7 @@ let ignorujPelnyDo = 0;
 
 // Pełny ekran w innej aplikacji: wyspa płynnie znika (animacja w oknie), potem chowamy okno naprawdę,
 // żeby nie wisiało nad grą. Po wyjściu z pełnego ekranu — pokazujemy i wysuwamy.
+let zmaksymalizowane = false;      // okno na wierzchu jest zmaksymalizowane (pomocnik)
 function ustawPelnyEkran(wartosc) {
   if (wartosc && Date.now() < ignorujPelnyDo) return;     // spóźniony odczyt naszego zamykanego ekranu muzyki
   if (pelnyEkran === wartosc) return;
@@ -625,6 +628,7 @@ function stanPanelu() {
     szkroPliki: SZKRO_SILNIK.saPliki(folderSzkro()),
     wersja: app.getVersion(),
     nazwa: MARKA.NAZWA,
+    beta: MARKA.BETA,
     studio: MARKA.STUDIO
   };
 }
@@ -885,6 +889,7 @@ function przetworzLiniePomocnika(linia) {
   switch (s.typ) {
     case 'media': przetworzMedia(s); break;
     case 'pelny': ustawPelnyEkran(!!s.wartosc); break;
+    case 'zmaks': zmaksymalizowane = !!s.wartosc; doWyspy('wyspa:zmaks', zmaksymalizowane); break;
     case 'poziom': if (!pelnyEkran) doWyspy('wyspa:poziom', s.p / 10000); break;
     case 'glosnosc':
       zPomocnika.glosnosc = s.brak ? null : { poziom: s.poziom, wyciszony: !!s.wyciszony };
@@ -975,6 +980,7 @@ const DOZWOLONE_KOMENDY_MEDIA = new Set(['toggle', 'next', 'prev']);
 // widoczna: czy okno już jest pokazane (np. strona została przeładowana) — wtedy wyspa od razu się wysuwa
 ipcMain.handle('wyspa:start', async () => ({
   ustawienia, dane: ostatnieDane, schowek: await opisSchowka(),
+  zmaks: zmaksymalizowane,
   media: ostatniaMedia, tekst: ostatniTekst,       // czytane PO await — oba z tej samej chwili
   aktualizacja: biezacaOferta(),
   widoczna: zyje(oknoWyspa) && oknoWyspa.isVisible() && !wyspaSchowana()
@@ -1298,11 +1304,68 @@ ipcMain.on('panel:autostart', (_e, wartosc) => {
 // Wygląd wyspy: 'pastylka' albo 'notch' — wyspa sama animuje przejście
 function ustawStyl(styl) {
   if (!U.STYLE.includes(styl)) return;
-  ustawienia.wyglad = { styl };
+  ustawienia.wyglad = { ...ustawienia.wyglad, styl };
   zapiszUstawienia();
   zastosujUstawienia();
 }
 ipcMain.on('panel:wyglad', (_e, styl) => ustawStyl(styl));
+
+// Beta: powrót do stabilnej wersji i usunięcie bety (potwierdzenie w oknie systemowym; stabilna jest pobierana z GitHuba, jeśli jej nie ma)
+let powrotTrwa = false;
+// ścieżkę instalatora bety zapisuje sam instalator (build/instalator-beta.nsh)
+function skadZainstalowano() {
+  try { return fs.readFileSync(path.join(path.dirname(process.execPath), 'instalator.txt'), 'utf16le').replace(/^﻿/, '').trim(); }
+  catch (e) { return ''; }
+}
+ipcMain.handle('beta:wroc', async () => {
+  if (!MARKA.BETA || powrotTrwa) return false;
+  const wybor = await dialog.showMessageBox(zyje(oknoUstawien) ? oknoUstawien : undefined, {
+    type: 'question', buttons: ['Wróć do wydanej wersji', 'Anuluj'], defaultId: 1, cancelId: 1, noLink: true,
+    title: MARKA.NAZWA,
+    message: 'Wrócić do wydanej wersji Atola i usunąć betę?',
+    detail: 'Jeśli stabilnego Atola nie ma na komputerze, zostanie pobrany z GitHuba i zainstalowany. Potem beta, jej ustawienia i plik instalatora zostaną usunięte.'
+  });
+  if (wybor.response !== 0) return false;
+  powrotTrwa = true;
+  const raport = (r) => doUstawien('beta:postep', r);
+  try {
+    await STABILNA.przywroc({ execPath: process.execPath, nazwaProduktu: MARKA.NAZWA, folderDanych: app.getPath('userData'), plikInstalatora: skadZainstalowano(), raport, dbg: (...a) => dbg(...a) });
+    raport({ etap: 'koniec', tekst: 'Gotowe. Zamykam betę…' });
+    setTimeout(() => app.exit(0), 1500);
+    return true;
+  } catch (e) {
+    powrotTrwa = false;
+    dbg('powrót do stabilnej:', e.message);
+    raport({ etap: 'blad', tekst: 'Nie udało się: ' + e.message });
+    return false;
+  }
+});
+
+// Beta blokuje wydaną wersję: zamyka ją przy starcie i za każdym razem, gdy ktoś ją uruchomi.
+// Blokada znika dopiero po „Wróć do wydanej wersji” w ustawieniach (wtedy beta się usuwa).
+async function sprawdzStabilnego() {
+  if (!MARKA.BETA || process.env.WYSPA_DEBUG) return;     // testy nie mogą zamykać prawdziwego Atola
+  const pilnuj = async () => {
+    if (!powrotTrwa && await STABILNA.czyDziala('Atol.exe')) await STABILNA.zamknij('Atol.exe');
+  };
+  await pilnuj();
+  setInterval(pilnuj, 5000);
+}
+
+// Materiał wyspy: 'czarny' albo 'szklo' (beta)
+ipcMain.on('panel:dodatek', (_e, klucz, wartosc) => {
+  if (!U.DODATKI.includes(klucz) || typeof wartosc !== 'boolean') return;
+  ustawienia.wyglad = { ...ustawienia.wyglad, [klucz]: wartosc };
+  zapiszUstawienia();
+  zastosujUstawienia();
+});
+
+ipcMain.on('panel:material', (_e, material) => {
+  if (!U.MATERIALY.includes(material)) return;
+  ustawienia.wyglad = { ...ustawienia.wyglad, material };
+  zapiszUstawienia();
+  zastosujUstawienia();
+});
 
 ipcMain.on('panel:dzwiek-minutnika', (_e, wartosc) => {
   if (typeof wartosc !== 'boolean') return;
@@ -1377,6 +1440,7 @@ app.whenReady().then(() => {
   odczytajProcesor();          // "rozgrzewka": pierwszy odczyt CPU jest niedokładny
   utworzTacke();
   uruchomWyspe();
+  if (MARKA.BETA && !DEBUG) setTimeout(sprawdzStabilnego, 3000);   // w trybie testowym (WYSPA_DEBUG) bez pytania
   odswiezSzkro();
   aktualizator.zastosuj();
   // świeża instalacja: konfigurator zamiast okna ustawień

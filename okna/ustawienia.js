@@ -318,6 +318,30 @@
     k.addEventListener('click', function () { zaznaczStyl(k.dataset.styl); api.ustawWyglad(k.dataset.styl); });
   });
 
+  // beta: powrót do stabilnej wersji (potwierdza okno systemowe w procesie głównym)
+  $('btn-wroc').addEventListener('click', function () {
+    var b = this; b.disabled = true;
+    api.wrocDoStabilnej().then(function (ok) { if (!ok) b.disabled = false; });
+  });
+  api.naBetaPostep(function (p) {
+    $('beta-status').textContent = p.tekst || '';
+    if (p.etap === 'blad') $('btn-wroc').disabled = false;
+  });
+
+  // materiał wyspy: kafelki "Czarny" / "Szkło" (beta)
+  // 4.5: dwa przełączniki wyglądu
+  [{ klucz: 'chowaj', nazwa: 'Nie zasłaniaj kart', opis: 'Przy zmaksymalizowanym oknie wyspa zwija się do cienkiej kreski. Najedź myszą, żeby wróciła', ikona: 'iskra', kolor: 'niebieski' },
+   { klucz: 'zegar', nazwa: 'Zegar na wyspie', opis: 'Godzina na wyspie, gdy nic nie gra i nie liczy minutnik', ikona: 'zegar', kolor: 'pomarancz' }].forEach(function (d) {
+    $('dodatki').appendChild(wiersz(d, 'dodatek-' + d.klucz, function (v) { api.ustawDodatek(d.klucz, v); }));
+  });
+
+  function zaznaczMaterial(m) {
+    wszystkie('.styl[data-material]').forEach(function (k) { k.setAttribute('aria-checked', String(k.dataset.material === m)); });
+  }
+  wszystkie('.styl[data-material]').forEach(function (k) {
+    k.addEventListener('click', function () { zaznaczMaterial(k.dataset.material); api.ustawMaterial(k.dataset.material); });
+  });
+
   /* ====================== stan z procesu głównego ====================== */
 
   function pokaz(s) {
@@ -332,6 +356,7 @@
     }
     if (s.studio) { $('marka-studio').textContent = s.studio; $('o-studio').textContent = s.studio; }
     $('wersja-bok').textContent = 'wersja ' + (s.wersja || '—');
+    $('beta-karta').hidden = !s.beta;
     $('o-wersja').textContent = 'wersja ' + (s.wersja || '—');
 
     // stan wyspy
@@ -345,6 +370,8 @@
     $('btn-wylacz').disabled = !s.wyspaDziala;
 
     zaznaczStyl(u.wyglad && u.wyglad.styl === 'notch' ? 'notch' : 'pastylka');
+    ['chowaj', 'zegar'].forEach(function (k) { $('dodatek-' + k).setAttribute('aria-checked', String(!!(u.wyglad && u.wyglad[k]))); });
+    zaznaczMaterial(u.wyglad && u.wyglad.material === 'szklo' ? 'szklo' : 'czarny');
 
     // autostart
     var a = $('autostart');

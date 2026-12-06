@@ -179,6 +179,7 @@
   function rysuj() {
     var k = ksztalt(), w = k.w, h = k.h, r = k.r;
     var bok = (PLOTNO_W - w) / 2;
+    wyspa.style.setProperty('--wys', h.toFixed(2) + 'px');   // aktualna wysokość pastylki (materiał Szkło rysuje efekt przy dolnej krawędzi)
     if (!notch) {
       wyspa.style.clipPath = 'inset(0px ' + bok.toFixed(2) + 'px ' + (PLOTNO_H - h).toFixed(2) + 'px ' + bok.toFixed(2) + 'px round ' + r.toFixed(2) + 'px)';
       var v = sV.x;
@@ -229,8 +230,8 @@
     ustawPrzechwytywanie(!!przeciaganie || !!przytrzymanie || !!strefaKolka || wewnatrz(mysz.x, mysz.y) || wStrefieUpuszczania(mysz.x, mysz.y));
   }
 
-  document.addEventListener('mousemove', function (e) { mysz.x = e.clientX; mysz.y = e.clientY; sprawdzMysz(); });
-  document.addEventListener('mouseleave', function () { mysz.x = mysz.y = -1; strefaKolka = null; if(!przeciaganie && !przytrzymanie) ustawPrzechwytywanie(false); });
+  document.addEventListener('mousemove', function (e) { mysz.x = e.clientX; mysz.y = e.clientY; pilnujNajechania(); sprawdzMysz(); });
+  document.addEventListener('mouseleave', function () { mysz.x = mysz.y = -1; strefaKolka = null; pilnujNajechania(); if(!przeciaganie && !przytrzymanie) ustawPrzechwytywanie(false); });
 
   /* ====================== stan wyspy ====================== */
 
@@ -249,6 +250,34 @@
   };
   var wysokoscRozw = 200;
 
+  // 4.5: cienka obwódka w kolorze tego, co jest na wyspie — żeby było ją widać na ciemnym tle
+  function odswiezObwodke() {
+    var kolor = 'rgb(125, 125, 138)';                                   // spoczynek: szara
+    if (stan === 'powiad') kolor = getComputedStyle(document.getElementById('p-ikona')).color;
+    else if (media) kolor = wyspa.style.getPropertyValue('--viz-kolor') || '#f2f2f7';
+    else if (timer) kolor = '#ff9f0a';
+    scena.style.setProperty('--obwodka', kolor);
+  }
+
+  // 4.5: przy zmaksymalizowanym oknie wyspa zwija się do kreski, żeby nie zasłaniać kart; mysz ją przywraca
+  var zmaks = false, najechana = false;
+  function schowana(s) {
+    return !!(ustawienia.wyglad && ustawienia.wyglad.chowaj) && zmaks && !najechana && (s === 'pusta' || s === 'kompakt');
+  }
+  function pilnujNajechania() {
+    var polowa = Math.max(80, GEOM[media ? 'muzyka' : 'pusta'].w / 2 + 10);
+    var teraz = mysz.y >= 0 && mysz.y < (najechana ? 52 : 16) && Math.abs(mysz.x - (PLOTNO_X + PLOTNO_W / 2)) < polowa;
+    if (teraz === najechana) return;
+    najechana = teraz;
+    if (zmaks) aktualizujStan();
+  }
+  function odswiezZegar() {
+    var d = new Date();
+    document.getElementById('zegar').textContent = d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes();
+  }
+  setInterval(odswiezZegar, 5000);
+  odswiezZegar();
+
   function maKompakt() { return !!media || !!timer; }
   // strona 1 (muzyka, kafelki, minutnik) ma co pokazać
   function maGlowna() {
@@ -258,6 +287,7 @@
   function maCoRozwinac() { return maGlowna() || !!ustawienia.moduly.schowek || !!ustawienia.moduly.szkro; }
 
   function geometria(s) {
+    if (schowana(s)) return { w: 110, h: 6, r: 3 };
     if (s === 'rozw' && jestPasek()) {
       // pusty schowek: pasek wielkości zwiniętej wyspy; z plikiem nad nim lekko większy
       var d = upuszczanie.aktywne ? 1 : 0;
@@ -321,6 +351,8 @@
     if (stan !== 'rozw') koniecPrzytrzymania();
 
     wyspa.dataset.stan = stan;
+    odswiezObwodke();
+    document.body.classList.toggle('kreska', schowana(stan));
     scena.classList.toggle('cien', stan === 'rozw');     // lekki cień wokół rozwiniętej wyspy
     wyspa.setAttribute('aria-expanded', String(stan === 'rozw'));
     wyspa.classList.toggle('z-muzyka', !!media);
@@ -852,6 +884,7 @@
     window.AtolKolor.zOkladki(url, function (k) {
       if (url !== oklDuza.url) return;
       wyspa.style.setProperty('--viz-kolor', k ? 'rgb(' + k.join(',') + ')' : '#f2f2f7');
+      odswiezObwodke();
     });
   }
 
@@ -1306,7 +1339,9 @@
     if (!u || !u.moduly) return;
     ustawienia = u;
     panelSzkro.ustawienia(u);
+    document.body.classList.toggle('z-zegarem', !!(u.wyglad && u.wyglad.zegar));
     zmienStyl(u.wyglad && u.wyglad.styl === 'notch' ? 'notch' : 'pastylka');
+    document.body.classList.toggle('szklo', !!(u.wyglad && u.wyglad.material === 'szklo'));
     // własny czas minutnika (nie nadpisuj, gdy właśnie ustawiany i jeszcze niezapisany)
     if (!tZapisuWlasnego) wlasnyMin = M.ogranicz(u.minutnik && u.minutnik.wlasny);
     pokazWlasny();
@@ -1607,6 +1642,7 @@
   /* ====================== start ====================== */
 
   api.naUstawienia(naUstawienia);
+  api.naZmaks(function (v) { zmaks = !!v; aktualizujStan(); });
   api.naAktualizacje(naOferte);
   api.naDane(naDane);
   api.naMedia(odbierzMedia);
@@ -1616,6 +1652,7 @@
   api.naSchowek(naSchowek);
 
   api.start().then(function (s) {
+    zmaks = !!s.zmaks;
     naUstawienia(s.ustawienia);
     naDane(s.dane);
     naMedia(s.media);
@@ -1627,3 +1664,4 @@
 
   rysuj();
 })();
+

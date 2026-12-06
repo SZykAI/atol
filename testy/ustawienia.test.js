@@ -110,3 +110,18 @@ test('aktualizacje: domyślnie włączone (także dla starych ustawień), wyłą
   assert.equal(normalizuj({ aktualizacje: false }).aktualizacje, false);
   assert.equal(normalizuj({ aktualizacje: 'nie' }).aktualizacje, true);
 });
+
+test('materiał wyspy: domyślnie czarny, szkło zapamiętane, nieznany odrzucony, styl go nie kasuje', () => {
+  assert.equal(domyslne().wyglad.material, 'czarny');
+  assert.equal(normalizuj({ wyglad: { styl: 'notch', material: 'szklo' } }).wyglad.material, 'szklo');
+  assert.equal(normalizuj({ wyglad: { material: 'drewno' } }).wyglad.material, 'czarny');
+  assert.equal(normalizuj({ wyglad: { styl: 'notch' } }).wyglad.material, 'czarny');
+});
+
+test('4.5: dodatki wyglądu domyślnie wyłączone, zapamiętują tylko wartości logiczne', () => {
+  const U45 = require('../lib/ustawienia');
+  assert.strictEqual(U45.domyslne().wyglad.chowaj, false);
+  const u = U45.normalizuj({ moduly: {}, wyglad: { chowaj: true, zegar: 'tak' } });
+  assert.strictEqual(u.wyglad.chowaj, true);
+  assert.strictEqual(u.wyglad.zegar, false);
+});

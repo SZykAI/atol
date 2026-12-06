@@ -307,3 +307,10 @@ body.wylaczona .ekran .ekran-wyspa { opacity: 0; transform: translateY(-26px) sc
 .pobieranie-pasek i { display: block; height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, var(--akcent), var(--akcent-2)); transition: width .4s linear; }
 #szkro-pobieranie[hidden] { display: none; }
 #szkro-pobieranie { margin-top: 14px; }
+
+/* kafelki materiału wyspy (czarny / szkło) */
+.p-czarny, .p-szklo { position: absolute; left: 50%; top: 8px; width: 60px; height: 16px; margin-left: -30px; border-radius: 8px; transition: transform .45s var(--sprezyna); }
+.p-czarny { background: #000; box-shadow: 0 4px 10px -4px rgba(0, 0, 0, .8); }
+.p-szklo { background: linear-gradient(180deg, rgba(255, 255, 255, .38), rgba(255, 255, 255, .08)), rgba(14, 16, 24, .6); box-shadow: 0 0 0 1px rgba(255, 255, 255, .5), 0 4px 10px -4px rgba(0, 0, 0, .5); }
+.styl:hover .p-czarny, .styl:hover .p-szklo { transform: translateY(2px) scale(1.06); }
+.beta-znacznik { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 8px; background: rgba(10, 132, 255, .2); color: var(--niebieski, #0a84ff); vertical-align: middle; margin-left: 6px; }

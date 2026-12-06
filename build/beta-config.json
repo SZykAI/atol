@@ -1,0 +1,43 @@
+{
+  "appId": "pl.wyspa.beta",
+  "productName": "Atol Beta",
+  "copyright": "© 2026 studio SZykAI",
+  "directories": {
+    "output": "dist-beta"
+  },
+  "files": [
+    "main.js",
+    "preload.js",
+    "lib/**/*",
+    "okna/**/*",
+    "skrypty/**/*",
+    "build/icon.png",
+    "build/tray.png"
+  ],
+  "asarUnpack": [
+    "**/node_modules/loudness/**",
+    "skrypty/**"
+  ],
+  "win": {
+    "icon": "build/icon.ico",
+    "target": [
+      "nsis"
+    ]
+  },
+  "nsis": {
+    "oneClick": true,
+    "perMachine": false,
+    "runAfterFinish": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "Atol Beta",
+    "include": "build/instalator-beta.nsh",
+    "artifactName": "Atol-Beta-Instalator.exe"
+  },
+  "extraMetadata": {
+    "name": "wyspa-beta",
+    "version": "4.5.0-beta.2",
+    "atolBeta": true,
+    "description": "Atol Beta — wersja testowa (prototyp szkła). Studio SZykAI."
+  }
+}
